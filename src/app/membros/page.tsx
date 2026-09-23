@@ -907,27 +907,48 @@ export default function MembrosPage() {
 
       {/* Modal de Criação / Edição */}
       {modalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-xl shadow-xl border border-slate-200 max-w-2xl w-full p-6 my-8">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-4 mb-5">
-              <h2 className="text-lg font-bold text-slate-900">
-                {editingMember ? "Editar Membro" : "Cadastrar Novo Membro"}
-              </h2>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-3 sm:p-4 backdrop-blur-xs"
+          onClick={() => setModalOpen(false)}
+        >
+          <div
+            className="bg-white rounded-2xl shadow-2xl border border-slate-200 max-w-2xl w-full max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-150"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Header Fixo */}
+            <div className="flex items-center justify-between border-b border-slate-100 px-6 py-4 shrink-0 bg-white">
+              <div className="flex items-center gap-2.5">
+                <div className="w-8 h-8 rounded-lg bg-[#002F6C]/10 text-[#002F6C] flex items-center justify-center font-bold">
+                  <UserPlus className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="text-base sm:text-lg font-bold text-slate-900 leading-tight">
+                    {editingMember ? "Editar Membro" : "Cadastrar Novo Membro"}
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    {editingMember ? "Atualize os dados e funções do membro" : "Preencha as informações para adicionar um novo membro"}
+                  </p>
+                </div>
+              </div>
               <button
+                type="button"
                 onClick={() => setModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-sm font-semibold"
+                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg hover:bg-slate-100 transition cursor-pointer"
+                title="Fechar"
               >
-                ✕
+                <X className="w-5 h-5" />
               </button>
             </div>
 
-            {formError && (
-              <div className="mb-4 p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg">
-                {formError}
-              </div>
-            )}
-
-            <form onSubmit={handleSubmit} className="space-y-4">
+            {/* Formulário com Corpo Rolável e Rodapé Fixo */}
+            <form onSubmit={handleSubmit} className="flex flex-col flex-1 min-h-0 overflow-hidden">
+              <div className="p-6 overflow-y-auto space-y-4 flex-1">
+                {formError && (
+                  <div className="p-3 bg-red-50 border border-red-200 text-red-700 text-sm rounded-lg flex items-center gap-2">
+                    <AlertTriangle className="w-4 h-4 shrink-0 text-red-600" />
+                    <span>{formError}</span>
+                  </div>
+                )}
               {/* Botão de Seleção: Criança / Dependente */}
               <div className={`p-4 rounded-xl border-2 transition ${formData.is_child ? "border-purple-300 bg-purple-50/60 shadow-sm" : "border-slate-200 bg-slate-50/50"}`}>
                 <label className="flex items-start gap-3 cursor-pointer">
@@ -1217,20 +1238,23 @@ export default function MembrosPage() {
                 </div>
               </div>
 
-              <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
+              </div>
+
+              {/* Rodapé Fixo com Ações */}
+              <div className="flex items-center justify-end gap-3 px-6 py-4 border-t border-slate-100 bg-slate-50/80 shrink-0">
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm hover:bg-slate-100 transition"
+                  className="px-4 py-2 border border-slate-200 text-slate-700 bg-white hover:bg-slate-100 rounded-lg text-sm font-medium transition cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="px-5 py-2 bg-[#002F6C] hover:bg-[#002454] text-white rounded-lg text-sm font-medium transition shadow-sm disabled:opacity-50 cursor-pointer"
+                  className="px-5 py-2 bg-[#002F6C] hover:bg-[#002454] text-white rounded-lg text-sm font-medium transition shadow-sm disabled:opacity-50 cursor-pointer flex items-center gap-2"
                 >
-                  {submitting ? "Salvando..." : "Salvar Membro"}
+                  {submitting ? "Salvando..." : (editingMember ? "Salvar Alterações" : "Salvar Membro")}
                 </button>
               </div>
             </form>
