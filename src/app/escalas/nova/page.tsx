@@ -51,17 +51,11 @@ interface ScheduleRow {
 
 export default function NovaEscalaPage() {
   const router = useRouter();
-  const { user, loading: authLoading, login, logout } = useAuth();
+  const { user, loading: authLoading, logout } = useAuth();
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [loading, setLoading] = useState(true);
-
-  // Quick login state when logged out
-  const [loginInput, setLoginInput] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-  const [loginError, setLoginError] = useState("");
-  const [loggingIn, setLoggingIn] = useState(false);
 
   // Form Header
   const [departmentId, setDepartmentId] = useState("");
@@ -75,17 +69,6 @@ export default function NovaEscalaPage() {
   const [items, setItems] = useState<ScheduleRow[]>([]);
   const [saving, setSaving] = useState(false);
   const [globalError, setGlobalError] = useState("");
-
-  const handleQuickLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError("");
-    setLoggingIn(true);
-    const res = await login(loginInput, loginPassword);
-    setLoggingIn(false);
-    if (!res.success) {
-      setLoginError(res.error || "Erro ao conectar. Verifique o número, senha ou PIN.");
-    }
-  };
 
   useEffect(() => {
     if (user?.name) {
@@ -457,6 +440,7 @@ export default function NovaEscalaPage() {
       const res = await fetch("/api/schedules", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({
           department_id: departmentId,
           title,
@@ -464,8 +448,6 @@ export default function NovaEscalaPage() {
           author_name: authorName,
           status,
           notes,
-          user_id: user?.id,
-          user_phone: user?.phone,
           items: items.map((it) => ({
             date: it.date,
             service_type: it.service_type,
@@ -493,67 +475,36 @@ export default function NovaEscalaPage() {
     return <div className="p-16 text-center text-slate-500">Verificando permissões e carregando dados...</div>;
   }
 
-  // 1. Usuário deslogado: Bloqueio obrigatório com formulário de login rápido
+  // 1. Usuário deslogado: direciona para o fluxo seguro de autenticação
   if (!user) {
     return (
-      <div className="max-w-md mx-auto my-12 p-8 bg-white rounded-2xl border border-slate-200 shadow-md text-center">
-        <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto mb-4 border border-amber-200 shadow-2xs">
+      <div className="max-w-md mx-auto my-12 p-8 bg-white rounded-2xl border border-slate-200 shadow-md text-center space-y-5">
+        <div className="w-16 h-16 bg-amber-50 text-amber-600 rounded-2xl flex items-center justify-center mx-auto border border-amber-200 shadow-2xs">
           <Lock className="w-8 h-8" />
         </div>
-        <h1 className="text-xl font-black text-slate-900 mb-2">
-          Acesso Restrito: Elaboração de Escalas
-        </h1>
-        <p className="text-xs text-slate-600 leading-relaxed mb-6">
-          Um usuário deslogado <strong>não pode elaborar escalas</strong>. Somente um usuário <strong>líder ou responsável</strong> pode criar escalas se estiver logado.
-        </p>
+        <div className="space-y-2">
+          <h1 className="text-xl font-black text-slate-900">
+            Acesso Restrito: Elaboração de Escalas
+          </h1>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Somente um <strong>líder ou administrador autenticado</strong> pode elaborar novas escalas. Faça login com seu e-mail ou conta Google para continuar.
+          </p>
+        </div>
 
-        <form onSubmit={handleQuickLogin} className="space-y-4 text-left bg-slate-50 p-5 rounded-xl border border-slate-200 mb-6">
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-              WhatsApp do Líder ou PIN Administrativo
-            </label>
-            <input
-              type="text"
-              required
-              placeholder="Ex: (00) 00000-0000 ou PIN de acesso"
-              value={loginInput}
-              onChange={(e) => setLoginInput(e.target.value)}
-              className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#002F6C]"
-            />
-          </div>
-
-          <div>
-            <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-1">
-              Senha de Acesso
-            </label>
-            <input
-              type="password"
-              placeholder="Digite sua senha de acesso"
-              value={loginPassword}
-              onChange={(e) => setLoginPassword(e.target.value)}
-              className="w-full px-3 py-2.5 bg-white border border-slate-300 rounded-lg text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#002F6C]"
-            />
-          </div>
-          {loginError && (
-            <p className="text-xs font-semibold text-red-600 bg-red-50 p-2 rounded border border-red-200">
-              {loginError}
-            </p>
-          )}
-          <button
-            type="submit"
-            disabled={loggingIn || !loginInput.trim()}
-            className="w-full py-2.5 bg-[#002F6C] hover:bg-[#002454] text-white font-bold rounded-lg text-xs transition shadow-xs cursor-pointer disabled:opacity-50"
+        <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+          <Link
+            href="/login?next=/escalas/nova"
+            className="w-full sm:w-auto px-5 py-2.5 bg-[#002F6C] hover:bg-[#002454] text-white font-bold rounded-lg text-xs transition shadow-xs"
           >
-            {loggingIn ? "Autenticando..." : "Entrar como Líder / Responsável"}
-          </button>
-        </form>
-
-        <Link
-          href="/"
-          className="inline-flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-800 font-semibold"
-        >
-          <ArrowLeft className="w-3.5 h-3.5" /> Voltar para a página inicial
-        </Link>
+            Ir para o Login
+          </Link>
+          <Link
+            href="/"
+            className="inline-flex items-center justify-center gap-1.5 w-full sm:w-auto px-4 py-2.5 border border-slate-200 rounded-lg text-xs text-slate-600 hover:bg-slate-50 font-semibold"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" /> Página inicial
+          </Link>
+        </div>
       </div>
     );
   }
@@ -576,7 +527,7 @@ export default function NovaEscalaPage() {
             href="/"
             className="w-full sm:w-auto px-5 py-2 bg-[#002F6C] hover:bg-[#002454] text-white font-bold rounded-lg text-xs transition shadow-xs"
           >
-            Ver Escalas Públicas
+            Voltar ao Início
           </Link>
           <button
             onClick={logout}
@@ -589,6 +540,8 @@ export default function NovaEscalaPage() {
     );
   }
 
+  const userContact = user.email || user.phone;
+
   return (
     <div className="space-y-6 max-w-6xl mx-auto pb-12">
       {/* Selo de Líder Autorizado */}
@@ -596,7 +549,8 @@ export default function NovaEscalaPage() {
         <div className="flex items-center gap-2">
           <ShieldCheck className="w-4 h-4 text-emerald-600 shrink-0" />
           <span>
-            Conectado como Responsável: <strong>{user.name}</strong> ({user.phone}) — {user.is_general_admin ? "Líder Geral (Todos os Departamentos)" : `Líder: ${user.led_department_names?.join(", ") || "Departamento Designado"}`}
+            Conectado como Responsável: <strong>{user.name}</strong>
+            {userContact ? ` (${userContact})` : ""} — {user.is_general_admin ? "Líder Geral (Todos os Departamentos)" : `Líder: ${user.led_department_names?.join(", ") || "Departamento Designado"}`}
           </span>
         </div>
         <span className="text-[11px] bg-emerald-100 text-emerald-800 px-2.5 py-0.5 rounded-full font-bold">

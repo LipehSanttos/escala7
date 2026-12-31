@@ -1,44 +1,79 @@
-﻿import { NextResponse } from "next/server";
-import db from "@/lib/db";
+import { NextResponse } from "next/server";
+import { getSupabaseAdmin } from "@/lib/supabase/admin";
+import { requireLeaderUser } from "@/lib/auth";
 
 export async function GET(request: Request) {
   try {
+    // Somente líderes ou administradores podem consultar lembretes com telefones de voluntários
+    const auth = await requireLeaderUser();
+    if (auth.response) return auth.response;
+
+    const supabase = getSupabaseAdmin();
+    if (!supabase) {
+      return NextResponse.json(
+        { success: false, error: "Banco de dados Supabase não configurado no servidor." },
+        { status: 503 }
+      );
+    }
+
     const { searchParams } = new URL(request.url);
     const date = searchParams.get("date"); // YYYY-MM-DD
 
-    let query = `
-      SELECT 
-        si.id as item_id,
-        si.date,
-        si.service_type,
-        r.name as role_name,
-        d.id as department_id,
-        d.name as department_name,
-        d.color as department_color,
-        s.id as schedule_id,
-        s.title as schedule_title,
-        m.id as member_id,
-        m.name as member_name,
-        m.phone as member_phone
-      FROM schedule_items si
-      JOIN schedules s ON si.schedule_id = s.id
-      JOIN departments d ON s.department_id = d.id
-      JOIN roles r ON si.role_id = r.id
-      JOIN members m ON si.member_id = m.id
-      WHERE 1=1
-    `;
-    const params: any[] = [];
+    let q = supabase
+      .from("schedule_items")
+      .select(
+        `
+        id,
+        date,
+        service_type,
+        roles(name),
+        schedules!inner(id, title, department_id, departments(id, name, color)),
+        members!inner(id, name, phone)
+      `
+      )
+      .order("date", { ascending: true });
 
     if (date) {
-      query += ` AND si.date = ?`;
-      params.push(date);
+      q = q.eq("date", date);
     }
 
-    query += ` ORDER BY si.date ASC, d.name ASC, r.name ASC`;
+    const { data, error } = await q;
+    if (error) throw error;
 
-    const reminders = db.prepare(query).all(...params);
-    return NextResponse.json({ success: true, data: reminders });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+    const rows = (data || [])
+      .filter((row: any) => {
+        if (auth.user.is_general_admin) return true;
+        const deptId = row.schedules?.department_id;
+        return Boolean(deptId && auth.user.led_department_ids.includes(deptId));
+      })
+      .map((row: any) => ({
+        item_id: row.id,
+        date: row.date,
+        service_type: row.service_type,
+        role_name: row.roles?.name || "",
+        department_id: row.schedules?.departments?.id || row.schedules?.department_id || "",
+        department_name: row.schedules?.departments?.name || "",
+        department_color: row.schedules?.departments?.color || "#002F6C",
+        schedule_id: row.schedules?.id || "",
+        schedule_title: row.schedules?.title || "",
+        member_id: row.members?.id || "",
+        member_name: row.members?.name || "",
+        member_phone: row.members?.phone || "",
+      }))
+      .sort((a: any, b: any) => {
+        const dCmp = a.date.localeCompare(b.date);
+        if (dCmp !== 0) return dCmp;
+        const deptCmp = a.department_name.localeCompare(b.department_name);
+        if (deptCmp !== 0) return deptCmp;
+        return a.role_name.localeCompare(b.role_name);
+      });
+
+    return NextResponse.json(
+      { success: true, data: rows },
+      { headers: { "Cache-Control": "no-store" } }
+    );
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Erro ao carregar lembretes.";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

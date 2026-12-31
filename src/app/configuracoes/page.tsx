@@ -7,19 +7,14 @@ import {
   AlertCircle,
   Save,
   Lock,
-  Unlock,
   ShieldCheck,
   UserCheck,
-  KeyRound,
-  Phone,
-  AlertTriangle,
-  LogOut
 } from "lucide-react";
 import { IasdLogo } from "@/components/IasdLogo";
 import { useAuth } from "@/contexts/AuthContext";
 
 export default function ConfiguracoesPage() {
-  const { user, login, logout } = useAuth();
+  const { user } = useAuth();
 
   const [formData, setFormData] = useState({
     name: "",
@@ -27,19 +22,12 @@ export default function ConfiguracoesPage() {
     city: "",
     state: "",
   });
-  const [authorizedAuthors, setAuthorizedAuthors] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<{ text: string; type: "success" | "error" | "info" } | null>(null);
 
-  // Estado de desbloqueio local via PIN ou identificação direta
-  const [directPin, setDirectPin] = useState<string>("");
-  const [authInput, setAuthInput] = useState<string>("");
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authError, setAuthError] = useState<string | null>(null);
-
   useEffect(() => {
-    fetch("/api/church")
+    fetch("/api/church", { credentials: "same-origin" })
       .then((r) => r.json())
       .then((res) => {
         if (res.success && res.data) {
@@ -49,66 +37,14 @@ export default function ConfiguracoesPage() {
             city: res.data.city || "",
             state: res.data.state || "",
           });
-          if (res.authorized_authors) {
-            setAuthorizedAuthors(res.authorized_authors);
-          }
         }
       })
       .finally(() => setLoading(false));
   }, []);
 
-  // Determinar se o usuário atual é o Administrador
-  const isUserAdmin = Boolean(
-    user && (user.is_general_admin || user.id === "m_admin_leader")
-  );
+  const isUserAdmin = Boolean(user?.is_general_admin);
   const canEdit = isUserAdmin;
-
-  const authorDisplayName = isUserAdmin
-    ? `${user?.name || "Administrador Geral"}`
-    : null;
-
-  // Login / Desbloqueio inline com PIN de administrador ou login
-  const handleInlineAuth = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setAuthError(null);
-    const value = authInput.trim();
-
-    if (!value) {
-      setAuthError("Informe o PIN do Administrador para desbloquear a edição.");
-      return;
-    }
-
-    setAuthLoading(true);
-    try {
-      const res = await login(value);
-      if (res.success) {
-        if (res.data?.is_general_admin) {
-          setDirectPin(value);
-          setAuthInput("");
-          setMessage({
-            text: "Acesso autorizado com sucesso como Administrador!",
-            type: "success"
-          });
-        } else {
-          setAuthError(`Acesso restrito: Conectado como ${res.data?.name} (${res.data?.is_leader ? "Líder" : "Voluntário"}). Somente o Administrador pode alterar o nome da igreja e as configurações.`);
-        }
-      } else {
-        setAuthError(res.error || "Credencial ou PIN não autorizado.");
-      }
-    } catch (err) {
-      setAuthError("Erro ao conectar com o servidor.");
-    } finally {
-      setAuthLoading(false);
-    }
-  };
-
-  const handleRevokeDirectPin = () => {
-    setDirectPin("");
-    if (user) {
-      logout();
-    }
-    setMessage({ text: "Sessão de edição de administrador encerrada.", type: "info" });
-  };
+  const authorDisplayName = isUserAdmin ? `${user?.name || "Administrador Geral"}` : null;
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -127,12 +63,8 @@ export default function ConfiguracoesPage() {
       const res = await fetch("/api/church", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          ...formData,
-          user_id: user?.id,
-          user_phone: user?.phone,
-          pin: directPin || undefined,
-        }),
+        credentials: "same-origin",
+        body: JSON.stringify(formData),
       });
       const data = await res.json();
       if (data.success) {
@@ -143,7 +75,7 @@ export default function ConfiguracoesPage() {
       } else {
         setMessage({ text: data.error || "Erro ao salvar configurações.", type: "error" });
       }
-    } catch (err) {
+    } catch {
       setMessage({ text: "Erro ao conectar com o servidor.", type: "error" });
     } finally {
       setSaving(false);
@@ -203,6 +135,7 @@ export default function ConfiguracoesPage() {
             <span>{message.text}</span>
           </div>
           <button
+            type="button"
             onClick={() => setMessage(null)}
             className="text-xs font-semibold underline opacity-70 hover:opacity-100 cursor-pointer"
           >
@@ -211,91 +144,36 @@ export default function ConfiguracoesPage() {
         </div>
       )}
 
-      {/* BANNER DE AUTORIZAÇÃO / CONTROLE DE ACESSO */}
+      {/* Banner de Controle de Acesso */}
       {canEdit ? (
-        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
-              <UserCheck className="w-5 h-5" />
+        <div className="bg-emerald-50 border border-emerald-200 rounded-xl p-4 flex items-center gap-3">
+          <div className="w-10 h-10 rounded-xl bg-emerald-600 text-white flex items-center justify-center flex-shrink-0 shadow-sm">
+            <UserCheck className="w-5 h-5" />
+          </div>
+          <div>
+            <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
+              Administrador Autorizado
             </div>
-            <div>
-              <div className="text-xs font-bold uppercase tracking-wider text-emerald-700">
-                Administrador Autorizado
-              </div>
-              <div className="text-sm font-semibold text-emerald-950">
-                {authorDisplayName}
-              </div>
-              <div className="text-xs text-emerald-700">
-                Você possui permissão total de Administrador para editar o nome da igreja e todas as configurações.
-              </div>
+            <div className="text-sm font-semibold text-emerald-950">
+              {authorDisplayName}
+            </div>
+            <div className="text-xs text-emerald-700">
+              Você possui permissão de Administrador no banco de dados para editar as configurações da igreja.
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleRevokeDirectPin}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white hover:bg-emerald-100 text-emerald-800 border border-emerald-300 rounded-lg text-xs font-medium transition cursor-pointer self-start sm:self-auto"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            Encerrar Edição
-          </button>
         </div>
       ) : (
-        <div className="bg-gradient-to-r from-amber-50 to-orange-50 border border-amber-200 rounded-xl p-5 shadow-sm">
-          <div className="flex items-start gap-3">
-            <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm mt-0.5">
-              <Lock className="w-5 h-5" />
-            </div>
-            <div className="flex-1">
-              <h2 className="text-sm font-bold text-slate-900 flex items-center gap-2">
-                Somente o Administrador pode alterar o nome da igreja e as configurações
-              </h2>
-              <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                As informações abaixo definem o nome oficial da igreja, distrito e localidade para todas as escalas e artes exportadas.
-                Somente o Administrador do sistema possui autorização para editá-las.
-              </p>
-
-              {/* Caixa de Desbloqueio Inline para o Administrador */}
-              <form onSubmit={handleInlineAuth} className="mt-4 pt-3 border-t border-amber-200/60 flex flex-col sm:flex-row gap-2 max-w-lg">
-                <div className="relative flex-1">
-                  <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none text-slate-400">
-                    <KeyRound className="w-4 h-4" />
-                  </div>
-                  <input
-                    type="password"
-                    value={authInput}
-                    onChange={(e) => {
-                      setAuthInput(e.target.value);
-                      if (authError) setAuthError(null);
-                    }}
-                    placeholder="Digite o PIN do Administrador"
-                    className="w-full pl-9 pr-3 py-2 bg-white border border-amber-300 rounded-lg text-xs text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#002F6C] focus:border-transparent font-mono"
-                  />
-                </div>
-
-                <button
-                  type="submit"
-                  disabled={authLoading}
-                  className="inline-flex items-center justify-center gap-1.5 px-4 py-2 bg-[#002F6C] hover:bg-[#002454] text-white rounded-lg text-xs font-bold transition shadow-sm cursor-pointer disabled:opacity-50"
-                >
-                  <KeyRound className="w-3.5 h-3.5" />
-                  {authLoading ? "Verificando..." : "Desbloquear como Admin"}
-                </button>
-              </form>
-
-              {authError && (
-                <div className="mt-2 text-xs text-red-600 font-medium flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5 flex-shrink-0" />
-                  {authError}
-                </div>
-              )}
-
-              {user && !user.is_general_admin && (
-                <div className="mt-3 p-2.5 bg-white/80 rounded-lg border border-amber-200 text-xs text-slate-600">
-                  Você está conectado como <strong className="text-slate-800">{user.name}</strong> ({user.is_leader ? "Líder de Departamento" : "Voluntário"}). Somente o perfil de Administrador Geral possui permissão para editar os dados da igreja.
-                </div>
-              )}
-            </div>
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-5 shadow-sm flex items-start gap-3">
+          <div className="w-10 h-10 rounded-xl bg-amber-500 text-white flex items-center justify-center flex-shrink-0 shadow-sm mt-0.5">
+            <Lock className="w-5 h-5" />
+          </div>
+          <div className="text-xs text-slate-700 leading-relaxed">
+            <h2 className="text-sm font-bold text-slate-900">
+              Acesso restrito ao Administrador Geral
+            </h2>
+            <p className="mt-1">
+              Somente contas com papel de Administrador no banco de dados podem alterar o nome oficial da igreja, distrito e localidade.
+            </p>
           </div>
         </div>
       )}
@@ -413,7 +291,7 @@ export default function ConfiguracoesPage() {
                 )}
                 {canEdit && (
                   <span className="flex items-center gap-1.5 text-emerald-700 font-medium">
-                    <Unlock className="w-3.5 h-3.5" />
+                    <ShieldCheck className="w-3.5 h-3.5" />
                     Alterações serão salvas e refletidas em todas as escalas e artes exportadas.
                   </span>
                 )}
