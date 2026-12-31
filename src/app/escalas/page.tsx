@@ -300,15 +300,18 @@ export default function EscalasGestaoPage() {
                     <Eye className="w-3.5 h-3.5" /> Visualizar e Exportar
                   </Link>
 
-                  <div className="flex items-center gap-1">
-                    <button
-                      onClick={() => handleDelete(s.id, s.title, s.author_name)}
-                      className="p-1.5 text-slate-400 hover:text-red-600 rounded transition cursor-pointer"
-                      title="Excluir escala"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
+                  {user?.is_general_admin && (
+                    <div className="flex items-center gap-1">
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(s.id, s.title, s.author_name)}
+                        className="p-1.5 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded transition cursor-pointer"
+                        title="Excluir escala (Administrador Geral)"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  )}
                 </div>
               </div>
             );

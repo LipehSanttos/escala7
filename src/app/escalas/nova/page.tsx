@@ -141,13 +141,33 @@ export default function NovaEscalaPage() {
     }
   };
 
+  const getLocalTodayString = () => {
+    const now = new Date();
+    const y = now.getFullYear();
+    const m = String(now.getMonth() + 1).padStart(2, "0");
+    const d = String(now.getDate()).padStart(2, "0");
+    return `${y}-${m}-${d}`;
+  };
+
+  const getServiceTypeFromDate = (dateStr: string) => {
+    if (!dateStr) return "Culto";
+    const [y, m, d] = dateStr.split("-").map(Number);
+    if (!y || !m || !d) return "Culto";
+    const dayOfWeek = new Date(y, m - 1, d, 12, 0, 0).getDay();
+    if (dayOfWeek === 6) return "Culto de Sábado";
+    if (dayOfWeek === 0) return "Culto de Domingo";
+    if (dayOfWeek === 3) return "Culto de Quarta";
+    return "Culto";
+  };
+
   // Adiciona linha individual
   const addRow = () => {
     const defaultRole = currentDept?.roles[0]?.id || "";
+    const todayStr = getLocalTodayString();
     const newRow: ScheduleRow = {
       temp_id: "row_" + Math.random().toString(36).slice(2, 9),
-      date: new Date().toISOString().split("T")[0],
-      service_type: "Culto de Sábado (Manhã)",
+      date: todayStr,
+      service_type: getServiceTypeFromDate(todayStr),
       role_id: defaultRole,
       member_id: "",
       notes: "",
@@ -156,14 +176,15 @@ export default function NovaEscalaPage() {
     setItems([...items, newRow]);
   };
 
-  // Preenchimento automático do mês com Sábados, Quartas e Domingos em ordem cronológica
+  // Preenchimento automático do mês com TODOS os Sábados, Domingos e Quartas em ordem cronológica
   const generateMonthCultos = () => {
     if (!monthYear || !currentDept) return;
     const [yearStr, monthStr] = monthYear.split("-");
     const year = parseInt(yearStr, 10);
     const month = parseInt(monthStr, 10) - 1;
+    if (Number.isNaN(year) || Number.isNaN(month)) return;
 
-    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const daysInMonth = new Date(year, month + 1, 0, 12, 0, 0).getDate();
     const generated: ScheduleRow[] = [];
 
     const isDiaconato =
@@ -205,18 +226,16 @@ export default function NovaEscalaPage() {
     let deptMemberIdx = 0;
 
     for (let day = 1; day <= daysInMonth; day++) {
-      const dateObj = new Date(year, month, day);
+      const dateObj = new Date(year, month, day, 12, 0, 0);
       const dayOfWeek = dateObj.getDay(); // 0 = Dom, 3 = Qua, 6 = Sáb
       const dateStr = `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
 
-      // Apenas dias de culto da igreja: Sábado (6), Quarta (3) e Domingo (0)
-      if (dayOfWeek !== 6 && dayOfWeek !== 3 && dayOfWeek !== 0) {
+      // Considera TODOS os dias de culto da igreja: Sábado (6), Domingo (0) e Quarta (3)
+      if (dayOfWeek !== 6 && dayOfWeek !== 0 && dayOfWeek !== 3) {
         continue;
       }
 
-      let serviceType = "Culto de Sábado (Manhã)";
-      if (dayOfWeek === 3) serviceType = "Culto de Quarta (Oração)";
-      else if (dayOfWeek === 0) serviceType = "Culto de Domingo (Evangelismo)";
+      const serviceType = getServiceTypeFromDate(dateStr);
 
       if (isDiaconato) {
         // Regra Especial de Diaconato: exatamente 2 pessoas para o mesmo dia (1 diácono e 1 diaconisa)
@@ -292,7 +311,7 @@ export default function NovaEscalaPage() {
         });
       } else {
         // Outros departamentos (Sonoplastia e Mídia, etc.)
-        if (dayOfWeek === 6) {
+        if (dayOfWeek === 6 && currentDept.roles.length > 0) {
           // Sábado: adiciona uma linha para cada papel do departamento
           for (const role of currentDept.roles) {
             const roleMembers = deptMembers.filter((m) =>
@@ -312,7 +331,7 @@ export default function NovaEscalaPage() {
             });
           }
         } else {
-          // Quarta e Domingo: adiciona a função principal
+          // Domingo, Quarta (ou Sábado sem papéis múltiplos): adiciona a função principal
           const defaultRole = currentDept.roles[0]?.id || "";
           const chosenMember = deptMembers.length > 0 ? deptMembers[deptMemberIdx % deptMembers.length].id : "";
           if (deptMembers.length > 0) deptMemberIdx++;
@@ -333,7 +352,17 @@ export default function NovaEscalaPage() {
   };
 
   const updateRow = async (temp_id: string, field: keyof ScheduleRow, value: any) => {
-    const updated = items.map((it) => (it.temp_id === temp_id ? { ...it, [field]: value } : it));
+    const updated = items.map((it) => {
+      if (it.temp_id !== temp_id) return it;
+      if (field === "date") {
+        return {
+          ...it,
+          date: value,
+          service_type: getServiceTypeFromDate(String(value || "")),
+        };
+      }
+      return { ...it, [field]: value };
+    });
     setItems(updated);
 
     // Se alterou member_id ou date, checar conflito
@@ -690,14 +719,14 @@ export default function NovaEscalaPage() {
               </p>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={generateMonthCultos}
                 className="inline-flex items-center gap-1.5 px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition cursor-pointer"
-                title="Gera automaticamente cultos de Quarta, Sábado e Domingo para o mês selecionado"
+                title="Gera automaticamente todas as datas de Sábado, Domingo e Quarta do mês selecionado"
               >
-                <CalendarPlus className="w-3.5 h-3.5 text-blue-600" /> Preencher Mês Automático (Sáb, Qua e Dom)
+                <CalendarPlus className="w-3.5 h-3.5 text-blue-600" /> Preencher Mês Automático (Sáb, Dom e Qua)
               </button>
 
               <button
@@ -715,12 +744,12 @@ export default function NovaEscalaPage() {
               <Calendar className="w-10 h-10 text-slate-300 mx-auto mb-2" />
               <p className="text-sm font-medium text-slate-600">Nenhum culto inserido na escala ainda.</p>
               <p className="text-xs text-slate-400 mt-1">
-                Clique em "Preencher Mês Automático" ou "Adicionar Culto" para começar.
+                Clique em &quot;Preencher Mês Automático&quot; ou &quot;Adicionar Culto&quot; para começar.
               </p>
             </div>
           ) : (
             <div className="space-y-3">
-              {items.map((item, index) => (
+              {items.map((item) => (
                 <div
                   key={item.temp_id}
                   className={`p-4 rounded-xl border transition ${
@@ -729,7 +758,7 @@ export default function NovaEscalaPage() {
                       : "bg-slate-50/70 border-slate-200 hover:border-slate-300"
                   }`}
                 >
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 items-center">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-[1.1fr_1.1fr_1.5fr_auto] gap-3 items-center">
                     {/* Data */}
                     <div>
                       <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
@@ -747,25 +776,6 @@ export default function NovaEscalaPage() {
                           {formatScheduleDayWithWeekday(item.date)}
                         </div>
                       )}
-                    </div>
-
-                    {/* Culto / Ocasião */}
-                    <div>
-                      <label className="block text-[11px] font-semibold text-slate-600 uppercase mb-1">
-                        Culto / Programa
-                      </label>
-                      <select
-                        value={item.service_type}
-                        onChange={(e) => updateRow(item.temp_id, "service_type", e.target.value)}
-                        className="w-full px-2.5 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-900 focus:outline-none focus:ring-1 focus:ring-[#002F6C]"
-                      >
-                        <option value="Culto de Sábado (Manhã)" className="text-slate-900 bg-white">Culto de Sábado (Manhã)</option>
-                        <option value="Escola Sabatina (Sábado)" className="text-slate-900 bg-white">Escola Sabatina (Sábado)</option>
-                        <option value="Culto Jovem / JA (Sábado)" className="text-slate-900 bg-white">Culto Jovem / JA (Sábado)</option>
-                        <option value="Culto de Quarta (Oração)" className="text-slate-900 bg-white">Culto de Quarta (Oração)</option>
-                        <option value="Culto de Domingo" className="text-slate-900 bg-white">Culto de Domingo</option>
-                        <option value="Programa Especial / Santa Ceia" className="text-slate-900 bg-white">Programa Especial / Santa Ceia</option>
-                      </select>
                     </div>
 
                     {/* Função / Cargo */}

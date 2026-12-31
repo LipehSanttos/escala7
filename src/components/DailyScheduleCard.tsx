@@ -4,7 +4,6 @@ import React, { useState, useEffect, useRef } from "react";
 import { 
   Calendar, 
   Download, 
-  Share2, 
   Copy, 
   Check, 
   ChevronLeft, 
@@ -67,11 +66,25 @@ function formatDayAndWeekday(dateStr: string) {
   return `Dia ${day} - ${weekdayName}`;
 }
 
-// Extrai apenas o número do dia para o seletor (ex: 16)
-function getDayNumber(dateStr: string) {
+// Extrai dia/mês e dia da semana curto para o seletor (ex: "Dia 03/01 • Sábado")
+function formatSelectorOption(dateStr: string) {
   if (!dateStr) return "";
-  const parts = dateStr.split("-");
-  return parts.length === 3 ? parseInt(parts[2], 10) : dateStr;
+  const parts = dateStr.split("-").map(Number);
+  if (parts.length < 3) return dateStr;
+  const [year, month, day] = parts;
+  const d = new Date(year, month - 1, day, 12, 0, 0);
+  const weekdays = [
+    "Domingo",
+    "Segunda",
+    "Terça",
+    "Quarta",
+    "Quinta",
+    "Sexta",
+    "Sábado",
+  ];
+  const dd = String(day).padStart(2, "0");
+  const mm = String(month).padStart(2, "0");
+  return `Dia ${dd}/${mm} • ${weekdays[d.getDay()]}`;
 }
 
 // Mapeamento de ícones dinâmicos por departamento
@@ -97,6 +110,8 @@ function getDeptIcon(iconName: string) {
 export function DailyScheduleCard({ churchName, district }: Props) {
   const [selectedDate, setSelectedDate] = useState<string>("");
   const [serviceType, setServiceType] = useState<string>("");
+  const [isToday, setIsToday] = useState(false);
+  const [isNextService, setIsNextService] = useState(false);
   const [departments, setDepartments] = useState<DailyDepartment[]>([]);
   const [availableDates, setAvailableDates] = useState<AvailableDate[]>([]);
   const [loading, setLoading] = useState(true);
@@ -106,32 +121,39 @@ export function DailyScheduleCard({ churchName, district }: Props) {
   const cardRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetchDailyData(selectedDate);
-  }, [selectedDate]);
+    let active = true;
+    const url = selectedDate
+      ? `/api/schedules/daily?date=${encodeURIComponent(selectedDate)}`
+      : `/api/schedules/daily`;
 
-  const fetchDailyData = async (dateStr?: string) => {
-    try {
-      setLoading(true);
-      const url = dateStr ? `/api/schedules/daily?date=${dateStr}` : `/api/schedules/daily`;
-      const res = await fetch(url);
-      const json = await res.json();
-
-      if (json.success && json.data) {
-        setDepartments(json.data.departments || []);
-        setServiceType(json.data.service_type || "Culto");
-        if (!selectedDate && json.data.date) {
-          setSelectedDate(json.data.date);
+    fetch(url, { cache: "no-store" })
+      .then((res) => res.json())
+      .then((json) => {
+        if (!active) return;
+        if (json.success && json.data) {
+          setDepartments(json.data.departments || []);
+          setServiceType(json.data.service_type || "Culto");
+          setIsToday(Boolean(json.data.is_today));
+          setIsNextService(Boolean(json.data.is_next_service));
+          if (json.data.date && json.data.date !== selectedDate) {
+            setSelectedDate(json.data.date);
+          }
         }
-      }
-      if (json.available_dates && Array.isArray(json.available_dates)) {
-        setAvailableDates(json.available_dates);
-      }
-    } catch (err) {
-      console.error("Erro ao carregar escala do dia:", err);
-    } finally {
-      setLoading(false);
-    }
-  };
+        if (json.available_dates && Array.isArray(json.available_dates)) {
+          setAvailableDates(json.available_dates);
+        }
+      })
+      .catch((err) => {
+        console.error("Erro ao carregar escala do dia:", err);
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [selectedDate]);
 
   const currentIndex = availableDates.findIndex((d) => d.date === selectedDate);
   const hasPrevious = currentIndex > 0;
@@ -173,8 +195,8 @@ export function DailyScheduleCard({ churchName, district }: Props) {
       });
 
       const link = document.createElement("a");
-      const dayNum = getDayNumber(selectedDate);
-      link.download = `escala_dia_${dayNum}_culto.jpg`;
+      const dateSlug = selectedDate || "culto";
+      link.download = `escala_${dateSlug}.jpg`;
       link.href = dataUrl;
       link.click();
     } catch (err) {
@@ -215,21 +237,36 @@ export function DailyScheduleCard({ churchName, district }: Props) {
       {/* Cabeçalho da Seção com Controles */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-5 border-b border-slate-100">
         <div>
-          <div className="inline-flex items-center gap-2 bg-[#002F6C]/10 text-[#002F6C] px-3 py-1 rounded-full text-xs font-bold mb-1.5">
-            <Sparkles className="w-3.5 h-3.5 text-amber-500" />
-            <span>Escalas do Dia</span>
+          <div className="flex flex-wrap items-center gap-2 mb-1.5">
+            <div className="inline-flex items-center gap-2 bg-[#002F6C]/10 text-[#002F6C] px-3 py-1 rounded-full text-xs font-bold">
+              <Sparkles className="w-3.5 h-3.5 text-amber-500" />
+              <span>
+                {isToday
+                  ? "Culto de Hoje"
+                  : isNextService
+                  ? "Próximo Culto"
+                  : "Escalas do Dia"}
+              </span>
+            </div>
+            {isNextService && (
+              <span className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
+                Sem culto hoje — exibindo o próximo dia de culto
+              </span>
+            )}
           </div>
           <h2 className="text-xl sm:text-2xl font-black text-slate-900 tracking-tight">
-            Culto do Dia • Todos os Departamentos
+            {isNextService
+              ? "Próximo Culto • Todos os Departamentos"
+              : "Culto do Dia • Todos os Departamentos"}
           </h2>
           <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
             Consulte as equipes escaladas para cada dia de culto da igreja.
           </p>
         </div>
 
-        {/* Seletor de Datas (Apenas o Dia + Culto) e Ações */}
+        {/* Seletor de Datas e Ações */}
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Navegador de Dias: Mostra apenas o número do dia e o culto */}
+          {/* Navegador de Dias */}
           <div className="inline-flex items-center bg-slate-100 rounded-lg p-1 border border-slate-200 text-xs">
             <button
               onClick={handlePreviousDate}
@@ -251,7 +288,7 @@ export function DailyScheduleCard({ churchName, district }: Props) {
               >
                 {availableDates.map((d) => (
                   <option key={d.date} value={d.date}>
-                    Dia {getDayNumber(d.date)} • {d.service_type}
+                    {formatSelectorOption(d.date)}
                   </option>
                 ))}
               </select>
@@ -330,7 +367,7 @@ export function DailyScheduleCard({ churchName, district }: Props) {
             {/* Destaque Central: Apenas o Dia e o Dia da Semana (ex: Dia 16 - Quarta-feira) */}
             <div className="mt-5 pt-4 border-t border-white/15">
               <span className="text-xs uppercase tracking-widest text-amber-300/90 font-extrabold block">
-                Escala do Culto
+                {isToday ? "Escala de Hoje" : isNextService ? "Próximo Culto" : "Escala do Culto"}
               </span>
               <h1 className="text-2xl sm:text-4xl font-black text-white tracking-tight mt-0.5">
                 {dayWeekdayTitle || "Carregando..."}
@@ -413,7 +450,7 @@ export function DailyScheduleCard({ churchName, district }: Props) {
               </span>
             </div>
             <div className="text-[11px] text-slate-400 italic">
-              "Tudo, porém, seja feito com decência e ordem." — 1 Co 14:40
+              &quot;Tudo, porém, seja feito com decência e ordem.&quot; — 1 Co 14:40
             </div>
           </div>
         </div>

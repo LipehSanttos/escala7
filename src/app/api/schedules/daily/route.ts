@@ -1,8 +1,18 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 
+function getTodayBrazilDate(): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "America/Sao_Paulo",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(new Date());
+}
+
 /**
  * Retorna a escala consolidada do dia (somente escalas publicadas).
+ * Quando não houver culto no dia atual, retorna automaticamente o próximo dia de culto com escala.
  * Endpoint público para a Home — projeta estritamente nome e função (NUNCA telefone ou e-mail).
  */
 export async function GET(request: Request) {
@@ -62,11 +72,22 @@ export async function GET(request: Request) {
       a.date.localeCompare(b.date)
     );
 
-    if (!requestedDate && availableDates.length > 0) {
-      const todayStr = new Date().toISOString().split("T")[0];
-      const exactToday = availableDates.find((d) => d.date === todayStr);
-      const upcoming = availableDates.find((d) => d.date >= todayStr);
-      requestedDate = exactToday?.date || upcoming?.date || availableDates[0].date;
+    const todayStr = getTodayBrazilDate();
+    const exactToday = availableDates.find((d) => d.date === todayStr);
+    const nextUpcoming = availableDates.find((d) => d.date > todayStr);
+
+    if (availableDates.length > 0) {
+      const requestedExists = requestedDate
+        ? availableDates.some((d) => d.date === requestedDate)
+        : false;
+
+      if (!requestedDate || !requestedExists) {
+        // Prioridade: 1) Culto de hoje -> 2) Próximo dia de culto futuro -> 3) Culto mais recente
+        requestedDate =
+          exactToday?.date ||
+          nextUpcoming?.date ||
+          availableDates[availableDates.length - 1].date;
+      }
     }
 
     const dayItems = rawItems.filter((i: any) => i.date === requestedDate);
@@ -120,15 +141,24 @@ export async function GET(request: Request) {
       });
     }
 
-    return NextResponse.json({
-      success: true,
-      data: {
-        date: requestedDate,
-        service_type: detectedServiceType || "Culto",
-        departments: Array.from(deptsMap.values()),
+    return NextResponse.json(
+      {
+        success: true,
+        data: {
+          date: requestedDate,
+          today: todayStr,
+          is_today: Boolean(requestedDate && requestedDate === todayStr),
+          has_service_today: Boolean(exactToday),
+          is_next_service: Boolean(
+            !exactToday && requestedDate && requestedDate > todayStr
+          ),
+          service_type: detectedServiceType || "Culto",
+          departments: Array.from(deptsMap.values()),
+        },
+        available_dates: availableDates,
       },
-      available_dates: availableDates,
-    });
+      { headers: { "Cache-Control": "no-store" } }
+    );
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Erro ao carregar escala do dia.";
     return NextResponse.json({ success: false, error: message }, { status: 500 });

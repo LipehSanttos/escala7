@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { requireAuthenticatedUser, requireLeaderUser } from "@/lib/auth";
+import { requireAdminUser, requireAuthenticatedUser, requireLeaderUser } from "@/lib/auth";
 import { sanitizeScheduleTitle } from "@/lib/dateUtils";
 
 function generateId(prefix: string): string {
@@ -343,11 +343,18 @@ export async function PATCH(
 }
 
 export async function DELETE(
-  _request: Request,
+  request: Request,
   context: { params: Promise<{ id: string }> }
 ) {
   try {
+    // Somente o Administrador Geral pode excluir uma escala completa ou um dia de uma escala pronta
+    const auth = await requireAdminUser();
+    if (auth.response) return auth.response;
+
     const { id } = await context.params;
+    const { searchParams } = new URL(request.url);
+    const dateParam = (searchParams.get("date") || "").trim();
+
     const supabase = getSupabaseAdmin();
     if (!supabase) {
       return NextResponse.json(
@@ -358,7 +365,7 @@ export async function DELETE(
 
     const { data: schedule } = await supabase
       .from("schedules")
-      .select("*")
+      .select("id, department_id, title")
       .eq("id", id)
       .maybeSingle();
 
@@ -366,14 +373,49 @@ export async function DELETE(
       return NextResponse.json({ success: false, error: "Escala não encontrada" }, { status: 404 });
     }
 
-    // Somente líder do departamento dono da escala ou Administrador Geral pode excluí-la
-    const auth = await requireLeaderUser(schedule.department_id);
-    if (auth.response) return auth.response;
+    // Exclusão de um dia específico da escala pronta
+    if (dateParam) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dateParam)) {
+        return NextResponse.json(
+          { success: false, error: "Data inválida. Use o formato AAAA-MM-DD." },
+          { status: 400 }
+        );
+      }
 
+      const { data: removedItems, error: delDayErr } = await supabase
+        .from("schedule_items")
+        .delete()
+        .eq("schedule_id", id)
+        .eq("date", dateParam)
+        .select("id");
+
+      if (delDayErr) throw delDayErr;
+
+      if (!removedItems || removedItems.length === 0) {
+        return NextResponse.json(
+          { success: false, error: "Nenhum item encontrado nesta escala para a data informada." },
+          { status: 404 }
+        );
+      }
+
+      await supabase
+        .from("schedules")
+        .update({ updated_at: new Date().toISOString() })
+        .eq("id", id);
+
+      return NextResponse.json({
+        success: true,
+        message: "Dia removido da escala com sucesso!",
+        date: dateParam,
+        removed_count: removedItems.length,
+      });
+    }
+
+    // Exclusão da escala completa
     const { error: delErr } = await supabase.from("schedules").delete().eq("id", id);
     if (delErr) throw delErr;
 
-    return NextResponse.json({ success: true, message: "Escala excluída com sucesso" });
+    return NextResponse.json({ success: true, message: "Escala excluída com sucesso!" });
   } catch (error: unknown) {
     const message = error instanceof Error ? error.message : "Erro ao excluir escala.";
     return NextResponse.json({ success: false, error: message }, { status: 500 });

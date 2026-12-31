@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import { 
   Calendar, 
@@ -27,7 +27,8 @@ import {
   UserPlus,
   X,
   AlertTriangle,
-  Lock
+  Lock,
+  Trash2
 } from "lucide-react";
 import { ScheduleImageCard } from "@/components/ScheduleImageCard";
 import { toJpeg, toPng } from "html-to-image";
@@ -36,8 +37,10 @@ import { formatMonthYear, isCurrentMonth, formatDateDDMMAAAA, formatDateWithWeek
 
 export default function EscalaDetalhesPage() {
   const params = useParams();
+  const router = useRouter();
   const id = params?.id as string;
   const { user } = useAuth();
+  const isGeneralAdmin = Boolean(user?.is_general_admin);
 
   const cardRef = useRef<HTMLDivElement>(null);
 
@@ -60,6 +63,14 @@ export default function EscalaDetalhesPage() {
 
   const [requestSubmitting, setRequestSubmitting] = useState(false);
   const [actionSuccessMessage, setActionSuccessMessage] = useState("");
+
+  // Modal de Exclusão (Exclusivo Administrador Geral: escala completa ou dia específico)
+  const [deleteConfirm, setDeleteConfirm] = useState<
+    | { type: "schedule" }
+    | { type: "day"; date: string; count: number }
+    | null
+  >(null);
+  const [deleting, setDeleting] = useState(false);
 
   // Modal de Definição de Substituto / Nova Pessoa pelo Líder
   const [replaceModalItem, setReplaceModalItem] = useState<{
@@ -424,6 +435,46 @@ export default function EscalaDetalhesPage() {
     }
   };
 
+  // Exclusão de escala completa ou de um dia específico (Exclusivo Administrador Geral)
+  const handleConfirmDelete = async () => {
+    if (!deleteConfirm || !isGeneralAdmin) return;
+    setDeleting(true);
+    try {
+      const url =
+        deleteConfirm.type === "day"
+          ? `/api/schedules/${id}?date=${encodeURIComponent(deleteConfirm.date)}`
+          : `/api/schedules/${id}`;
+
+      const res = await fetch(url, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
+      const data = await res.json();
+
+      if (data.success) {
+        if (deleteConfirm.type === "schedule") {
+          setDeleteConfirm(null);
+          router.push("/escalas");
+          router.refresh();
+          return;
+        }
+        const removedLabel = formatScheduleDayWithWeekday(deleteConfirm.date);
+        setDeleteConfirm(null);
+        setActionSuccessMessage(
+          `Dia ${removedLabel} excluído da escala com sucesso!`
+        );
+        await loadAllData();
+        setTimeout(() => setActionSuccessMessage(""), 4500);
+      } else {
+        alert(data.error || "Erro ao excluir.");
+      }
+    } catch {
+      alert("Erro de conexão ao tentar excluir.");
+    } finally {
+      setDeleting(false);
+    }
+  };
+
   if (loading) {
     return <div className="p-12 text-center text-slate-500">Carregando escala...</div>;
   }
@@ -639,6 +690,18 @@ export default function EscalaDetalhesPage() {
             <Share2 className="w-4 h-4" />
             Enviar no WhatsApp
           </button>
+
+          {isGeneralAdmin && (
+            <button
+              type="button"
+              onClick={() => setDeleteConfirm({ type: "schedule" })}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 rounded-lg text-xs sm:text-sm font-bold transition cursor-pointer"
+              title="Excluir esta escala completa (Administrador Geral)"
+            >
+              <Trash2 className="w-4 h-4" />
+              Excluir Escala
+            </button>
+          )}
         </div>
       </div>
 
@@ -1074,6 +1137,23 @@ export default function EscalaDetalhesPage() {
                               </a>
                             );
                           })}
+                          {isGeneralAdmin && (
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setDeleteConfirm({
+                                  type: "day",
+                                  date: row.date,
+                                  count: row.items.length,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold transition cursor-pointer ml-1"
+                              title={`Excluir o dia ${row.dayAndMonth} (${row.weekday}) desta escala`}
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              <span className="hidden md:inline">Excluir dia</span>
+                            </button>
+                          )}
                         </div>
                       )}
                     </td>
@@ -1104,17 +1184,39 @@ export default function EscalaDetalhesPage() {
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {detailedGroups.map((group) => (
+            {detailedGroups.map((group) => {
+              const totalDayRoles = group.services.reduce(
+                (acc, s) => acc + s.roles.length,
+                0
+              );
+              return (
               <div
                 key={group.date}
                 className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 flex flex-col justify-between hover:border-[#002F6C]/40 transition"
               >
                 <div>
-                  <div className="flex items-center justify-between pb-2 mb-3 border-b-2 border-[#002F6C]">
+                  <div className="flex items-center justify-between gap-2 pb-2 mb-3 border-b-2 border-[#002F6C]">
                     <div className="flex items-center gap-2 font-black text-slate-950 text-sm sm:text-base">
                       <Calendar className="w-4 h-4 text-[#002F6C]" />
                       <span>{formatScheduleDayWithWeekday(group.date)}</span>
                     </div>
+                    {isGeneralAdmin && (
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setDeleteConfirm({
+                            type: "day",
+                            date: group.date,
+                            count: totalDayRoles,
+                          })
+                        }
+                        className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold transition cursor-pointer shrink-0"
+                        title="Excluir este dia da escala"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>Excluir dia</span>
+                      </button>
+                    )}
                   </div>
 
                   <div className="space-y-3">
@@ -1212,7 +1314,8 @@ export default function EscalaDetalhesPage() {
                   </div>
                 </div>
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -1449,6 +1552,90 @@ export default function EscalaDetalhesPage() {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* MODAL DE CONFIRMAÇÃO DE EXCLUSÃO (EXCLUSIVO ADMINISTRADOR GERAL) */}
+      {isGeneralAdmin && deleteConfirm && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-md w-full p-6 space-y-4">
+            <div className="flex items-start justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <div className="p-2.5 bg-rose-100 text-rose-700 rounded-xl shrink-0">
+                  <Trash2 className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="text-base font-bold text-slate-900">
+                    {deleteConfirm.type === "schedule"
+                      ? "Excluir Escala Completa"
+                      : "Excluir Dia da Escala"}
+                  </h3>
+                  <p className="text-xs text-slate-500">
+                    Ação exclusiva do Administrador Geral
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteConfirm(null)}
+                className="text-slate-400 hover:text-slate-600 p-1 cursor-pointer"
+                aria-label="Fechar modal de exclusão"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-3.5 bg-rose-50/80 border border-rose-200 rounded-xl text-xs text-rose-900 space-y-1.5">
+              {deleteConfirm.type === "schedule" ? (
+                <>
+                  <p className="font-bold">
+                    Tem certeza que deseja excluir toda a escala &quot;
+                    {sanitizeScheduleTitle(schedule.title, schedule.month_year)}&quot;?
+                  </p>
+                  <p className="text-rose-700">
+                    Todos os dias, alocações e solicitações vinculadas a esta escala serão removidos permanentemente.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="font-bold">
+                    Remover o dia{" "}
+                    <span>{formatScheduleDayWithWeekday(deleteConfirm.date)}</span>{" "}
+                    desta escala?
+                  </p>
+                  <p className="text-rose-700">
+                    Serão excluídas {deleteConfirm.count}{" "}
+                    {deleteConfirm.count === 1 ? "alocação" : "alocações"} desta data. Os demais dias da escala permanecerão intactos.
+                  </p>
+                </>
+              )}
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => setDeleteConfirm(null)}
+                className="px-4 py-2 border border-slate-200 text-slate-600 hover:bg-slate-100 rounded-lg text-xs font-semibold transition cursor-pointer disabled:opacity-50"
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={handleConfirmDelete}
+                className="inline-flex items-center gap-1.5 px-4 py-2 bg-rose-600 hover:bg-rose-700 text-white rounded-lg text-xs font-bold transition shadow-xs cursor-pointer disabled:opacity-50"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                {deleting
+                  ? "Excluindo..."
+                  : deleteConfirm.type === "schedule"
+                  ? "Confirmar Exclusão da Escala"
+                  : "Confirmar Exclusão do Dia"}
+              </button>
+            </div>
           </div>
         </div>
       )}
