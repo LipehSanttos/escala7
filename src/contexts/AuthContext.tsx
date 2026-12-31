@@ -1,7 +1,6 @@
 "use client";
 
 import React, { createContext, useContext, useState, useEffect, useCallback } from "react";
-import { createSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export interface LoggedUser {
   id: string;
@@ -167,31 +166,21 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loginWithGoogle = async (nextPath = "/") => {
     try {
-      const supabase = createSupabaseBrowserClient();
       const safeNext =
-        nextPath.startsWith("/") && !nextPath.startsWith("//") ? nextPath : "/";
-      const redirectTo = `${window.location.origin}/auth/callback?next=${encodeURIComponent(
-        safeNext
-      )}`;
-
-      const { error } = await supabase.auth.signInWithOAuth({
-        provider: "google",
-        options: {
-          redirectTo,
-          queryParams: {
-            prompt: "select_account",
-          },
-        },
-      });
-
-      if (error) {
-        return { success: false, error: "Não foi possível iniciar o login com Google." };
-      }
+        nextPath.startsWith("/") &&
+        !nextPath.startsWith("//") &&
+        !nextPath.includes("://") &&
+        !nextPath.includes("\\")
+          ? nextPath
+          : "/";
+      const oauthUrl = new URL("/api/auth/oauth/google", window.location.origin);
+      oauthUrl.searchParams.set("next", safeNext);
+      window.location.assign(oauthUrl.toString());
       return { success: true };
     } catch {
       return {
         success: false,
-        error: "Configuração do Supabase/Google OAuth indisponível no navegador.",
+        error: "Não foi possível iniciar o login com Google.",
       };
     }
   };

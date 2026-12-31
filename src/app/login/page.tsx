@@ -11,6 +11,7 @@ import { GoogleSignInButton } from "@/components/auth/GoogleSignInButton";
 const OAUTH_ERROR_MESSAGES: Record<string, string> = {
   missing_code: "O retorno da autenticação não foi concluído. Tente novamente.",
   server_config: "Autenticação indisponível no momento. Verifique a configuração do Supabase.",
+  oauth_start_failed: "Não foi possível iniciar o login com Google. Verifique se o provedor Google está ativo no Supabase.",
   oauth_failed: "Não foi possível validar sua conta Google. Tente novamente.",
   account_inactive: "Sua conta está desativada. Fale com a liderança da igreja.",
   profile_sync_failed: "Erro ao sincronizar seu perfil de membro. Tente novamente.",
