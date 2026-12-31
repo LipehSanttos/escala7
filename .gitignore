@@ -57,12 +57,12 @@ yarn-error.log*
 *.log
 scratch/
 
-# Vercel / Cloudflare builds temporários e configurações com variáveis
+# Vercel / Cloudflare builds temporários e configurações locais sensíveis
 .vercel
 .wrangler
+.open-next/
 .dev.vars
 wrangler.json
-wrangler.jsonc
 supabase/wrangler.json*
 .cloudflare
 

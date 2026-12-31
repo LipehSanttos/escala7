@@ -1,122 +1,68 @@
 import { NextResponse } from "next/server";
-import { getSupabase, getServiceRoleClient } from "@/lib/supabase";
-import db from "@/lib/db";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { requireAuthenticatedUser } from "@/lib/auth";
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuthenticatedUser();
+    if (auth.response) return auth.response;
+
     const body = await request.json();
-    const { user_id, current_password, new_password } = body;
+    const currentPassword = String(body.current_password || "");
+    const newPassword = String(body.new_password || "");
 
-    if (!user_id) {
+    if (!currentPassword) {
       return NextResponse.json(
-        { success: false, error: "Identificação do usuário necessária." },
+        { success: false, error: "Informe sua senha atual." },
         { status: 400 }
       );
     }
 
-    const currentPass = (current_password || "").trim();
-    const newPass = (new_password || "").trim();
-
-    if (!currentPass) {
+    if (newPassword.length < 8) {
       return NextResponse.json(
-        { success: false, error: "Informe a senha atual." },
+        { success: false, error: "A nova senha deve ter no mínimo 8 caracteres." },
         { status: 400 }
       );
     }
 
-    if (!newPass) {
+    const supabase = await createSupabaseServerClient();
+    if (!supabase) {
       return NextResponse.json(
-        { success: false, error: "A nova senha não pode ser vazia." },
+        { success: false, error: "Serviço de autenticação indisponível no servidor." },
+        { status: 503 }
+      );
+    }
+
+    // Reautentica com a senha atual para confirmar identidade antes da troca
+    const { error: verifyErr } = await supabase.auth.signInWithPassword({
+      email: auth.user.email,
+      password: currentPassword,
+    });
+
+    if (verifyErr) {
+      return NextResponse.json(
+        { success: false, error: "A senha atual informada está incorreta." },
         { status: 400 }
       );
     }
 
-    if (newPass.length < 4) {
+    const { error: updateErr } = await supabase.auth.updateUser({
+      password: newPassword,
+    });
+
+    if (updateErr) {
       return NextResponse.json(
-        { success: false, error: "A nova senha deve ter no mínimo 4 caracteres." },
+        { success: false, error: "Não foi possível atualizar a senha. Tente uma senha diferente." },
         { status: 400 }
       );
     }
-
-    const supabase = getServiceRoleClient() || getSupabase();
-    if (supabase) {
-      const { data: member, error: mErr } = await supabase
-        .from("members")
-        .select("*")
-        .eq("id", user_id)
-        .limit(1)
-        .maybeSingle();
-
-      if (mErr || !member) {
-        return NextResponse.json({ success: false, error: "Membro não encontrado." }, { status: 404 });
-      }
-
-      const existingPass = member.password_hash || member.password;
-      if (existingPass && String(existingPass).trim().length > 0) {
-        if (currentPass !== String(existingPass).trim()) {
-          return NextResponse.json({ success: false, error: "A senha atual informada está incorreta." }, { status: 400 });
-        }
-      } else {
-        const cleanCurrent = currentPass.replace(/\D/g, "");
-        const cleanPhone = (member.phone || "").replace(/\D/g, "");
-        if (currentPass !== member.phone && cleanCurrent !== cleanPhone) {
-          return NextResponse.json({ success: false, error: "A senha atual informada está incorreta." }, { status: 400 });
-        }
-      }
-
-      const { error: updErr } = await supabase
-        .from("members")
-        .update({ password_hash: newPass, updated_at: new Date().toISOString() })
-        .eq("id", member.id);
-
-      if (updErr) throw updErr;
-
-      return NextResponse.json({
-        success: true,
-        message: "Senha alterada com sucesso! Use sua nova senha nos próximos acessos."
-      });
-    }
-
-    const member = db.prepare("SELECT * FROM members WHERE id = ?").get(user_id) as any;
-    if (!member) {
-      return NextResponse.json(
-        { success: false, error: "Membro não encontrado." },
-        { status: 404 }
-      );
-    }
-
-    if (member.password && member.password.trim().length > 0) {
-      if (currentPass !== member.password) {
-        return NextResponse.json(
-          { success: false, error: "A senha atual informada está incorreta." },
-          { status: 400 }
-        );
-      }
-    } else {
-      const cleanCurrent = currentPass.replace(/\D/g, "");
-      const cleanPhone = (member.phone || "").replace(/\D/g, "");
-      if (currentPass !== member.phone && cleanCurrent !== cleanPhone) {
-        return NextResponse.json(
-          { 
-            success: false, 
-            error: "A senha atual informada está incorreta." 
-          },
-          { status: 400 }
-        );
-      }
-    }
-
-    db.prepare(`
-      UPDATE members
-      SET password = ?, updated_at = CURRENT_TIMESTAMP
-      WHERE id = ?
-    `).run(newPass, member.id);
 
     return NextResponse.json({
       success: true,
-      message: "Senha alterada com sucesso! Use sua nova senha nos próximos acessos."
+      message: "Senha alterada com sucesso!",
     });
-  } catch (error: any) {
-    return NextResponse.json({ success: false, error: error.message }, { status: 500 });
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : "Erro interno ao alterar senha.";
+    return NextResponse.json({ success: false, error: message }, { status: 500 });
   }
 }

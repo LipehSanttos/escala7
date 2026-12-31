@@ -1,21 +1,22 @@
 -- ==============================================================================
--- ESCALA7: CORREÇÃO DE PERMISSÕES DO SCHEMA PUBLIC NO SUPABASE
--- Execute este comando no SQL Editor do Supabase para corrigir o erro
--- "permission denied for table departments"
+-- ESCALA7: CORREÇÃO SEGURA DE PERMISSÕES DO SCHEMA PUBLIC NO SUPABASE
+-- ==============================================================================
+-- Concede apenas o mínimo necessário:
+--   * anon: somente leitura das tabelas públicas de escalas (NUNCA public.members)
+--   * authenticated: acesso sujeito às políticas RLS
+--   * service_role: acesso administrativo exclusivo do servidor Next.js
 -- ==============================================================================
 
--- 1. Conceder uso do schema public para anon (visitantes) e authenticated (logados)
 GRANT USAGE ON SCHEMA public TO postgres, anon, authenticated, service_role;
 
--- 2. Conceder permissões em todas as tabelas existentes
-GRANT ALL ON ALL TABLES IN SCHEMA public TO postgres, anon, authenticated, service_role;
-GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO postgres, anon, authenticated, service_role;
-GRANT ALL ON ALL ROUTINES IN SCHEMA public TO postgres, anon, authenticated, service_role;
+REVOKE ALL ON ALL TABLES IN SCHEMA public FROM anon;
+REVOKE ALL ON ALL SEQUENCES IN SCHEMA public FROM anon;
 
--- 3. Garantir permissões automáticas para quaisquer tabelas futuras
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON TABLES TO postgres, anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON SEQUENCES TO postgres, anon, authenticated, service_role;
-ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT ALL ON ROUTINES TO postgres, anon, authenticated, service_role;
+GRANT SELECT ON public.churches, public.departments, public.roles, public.schedules, public.schedule_items TO anon;
 
--- Observação: Como o RLS (Row Level Security) já está habilitado em todas as tabelas,
--- as regras de segurança continuam ativas (visitantes só lêem o permitido, gravação só para líderes).
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO authenticated;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO authenticated;
+
+GRANT ALL ON ALL TABLES IN SCHEMA public TO postgres, service_role;
+GRANT ALL ON ALL SEQUENCES IN SCHEMA public TO postgres, service_role;
+GRANT ALL ON ALL ROUTINES IN SCHEMA public TO postgres, service_role;

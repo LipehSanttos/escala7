@@ -48,17 +48,22 @@ export default function HomePage() {
   const [church, setChurch] = useState<ChurchInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
+  const [accessNotice, setAccessNotice] = useState<string>("");
 
   const currentMonthYear = getCurrentMonthYear();
 
   useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const acesso = params.get("acesso");
+    if (acesso === "admin") {
+      setAccessNotice("A página solicitada é exclusiva do Administrador Geral.");
+    } else if (acesso === "restrito") {
+      setAccessNotice("A página solicitada é restrita a líderes de departamento ou administradores.");
+    }
+
     Promise.all([
-      fetch("/api/schedules?status=published", {
-        headers: { "Bypass-Tunnel-Reminder": "true" },
-      }).then((r) => r.json()),
-      fetch("/api/church", {
-        headers: { "Bypass-Tunnel-Reminder": "true" },
-      }).then((r) => r.json()),
+      fetch("/api/schedules?status=published").then((r) => r.json()),
+      fetch("/api/church").then((r) => r.json()),
     ])
       .then(([sData, cData]) => {
         if (sData.success && Array.isArray(sData.data)) setSchedules(sData.data);
@@ -83,6 +88,22 @@ export default function HomePage() {
 
   return (
     <div className="space-y-8 pb-12">
+      {accessNotice && (
+        <div
+          role="alert"
+          className="flex items-center justify-between gap-3 p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-sm"
+        >
+          <span>{accessNotice}</span>
+          <button
+            type="button"
+            onClick={() => setAccessNotice("")}
+            className="text-xs font-semibold text-amber-800 hover:underline shrink-0 cursor-pointer"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
+
       {/* Banner de Boas-Vindas Institucional */}
       <div className="relative overflow-hidden rounded-2xl bg-gradient-to-r from-[#002F6C] via-[#003882] to-[#044B9E] text-white p-6 sm:p-10 shadow-lg border border-[#002454]">
         <div className="absolute -right-10 -bottom-10 opacity-10 pointer-events-none">
@@ -122,13 +143,16 @@ export default function HomePage() {
             ) : user ? (
               <div className="flex items-center gap-2 bg-white/10 px-3.5 py-2 rounded-lg border border-white/15 text-blue-100">
                 <CalendarDays className="w-4 h-4 text-amber-300" />
-                <span>Conectado como <strong className="text-white">{user.name}</strong> (Voluntário) — Visualização pública de escalas</span>
+                <span>Conectado como <strong className="text-white">{user.name}</strong> (Voluntário)</span>
               </div>
             ) : (
-              <div className="flex items-center gap-2 bg-white/10 px-3.5 py-2 rounded-lg border border-white/15 text-blue-100">
-                <CalendarDays className="w-4 h-4 text-amber-300" />
-                <span>Visualização pública oficial — Faça login para gerenciar ou solicitar trocas</span>
-              </div>
+              <Link
+                href="/login"
+                className="inline-flex items-center gap-2 px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-900 font-bold rounded-xl shadow-xs transition"
+              >
+                <CalendarDays className="w-4 h-4" />
+                <span>Entrar para acessar detalhes e gerenciar escalas</span>
+              </Link>
             )}
           </div>
         </div>

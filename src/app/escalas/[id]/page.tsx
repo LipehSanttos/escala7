@@ -81,12 +81,12 @@ export default function EscalaDetalhesPage() {
 
   const loadAllData = async () => {
     try {
-      const headers = { "Bypass-Tunnel-Reminder": "true" };
+      const fetchOpts: RequestInit = { credentials: "same-origin", cache: "no-store" };
       const [sData, cData, mData, rData] = await Promise.all([
-        fetch(`/api/schedules/${id}`, { headers }).then((r) => r.json()),
-        fetch("/api/church", { headers }).then((r) => r.json()),
-        fetch("/api/members", { headers }).then((r) => r.json()),
-        fetch(`/api/schedules/requests?schedule_id=${id}&status=all`, { headers }).then((r) => r.json()),
+        fetch(`/api/schedules/${id}`, fetchOpts).then((r) => r.json()),
+        fetch("/api/church", fetchOpts).then((r) => r.json()),
+        fetch("/api/members", fetchOpts).then((r) => r.json()),
+        fetch(`/api/schedules/requests?schedule_id=${id}&status=all`, fetchOpts).then((r) => r.json()),
       ]);
 
       if (sData.success) setSchedule(sData.data);
@@ -243,10 +243,10 @@ export default function EscalaDetalhesPage() {
     try {
       const res = await fetch("/api/schedules/requests", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           schedule_item_id: absenceModalItem.id,
-          member_id: user.id,
           request_type: "absence",
           reason: absenceReason,
         }),
@@ -277,10 +277,10 @@ export default function EscalaDetalhesPage() {
     try {
       const res = await fetch("/api/schedules/requests", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           schedule_item_id: swapModalItem.id,
-          member_id: user.id,
           request_type: "swap",
           target_member_id: targetMemberId,
           reason: swapReason,
@@ -309,13 +309,12 @@ export default function EscalaDetalhesPage() {
     try {
       const res = await fetch("/api/schedules/requests", {
         method: "PUT",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           request_id: requestId,
           action,
           reviewed_by: user?.name || "Responsável",
-          user_id: user?.id,
-          user_phone: user?.phone,
         }),
       });
       const data = await res.json();
@@ -353,6 +352,7 @@ export default function EscalaDetalhesPage() {
       // 2. Checar conflito cruzado em outros departamentos nesta mesma data
       const confRes = await fetch("/api/schedules/check-conflict", {
         method: "POST",
+        credentials: "same-origin",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           member_id: replacementMemberId,
@@ -373,14 +373,13 @@ export default function EscalaDetalhesPage() {
         // Resolução de pedido de ausência/troca pendente
         const res = await fetch("/api/schedules/requests", {
           method: "PUT",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             request_id: replaceModalItem.requestId,
             action: "approve",
             reviewed_by: user?.name || "Responsável",
             replacement_member_id: replacementMemberId,
-            user_id: user?.id,
-            user_phone: user?.phone,
           }),
         });
         const data = await res.json();
@@ -398,13 +397,12 @@ export default function EscalaDetalhesPage() {
         // Substituição direta pelo líder na escala
         const res = await fetch(`/api/schedules/${id}`, {
           method: "PATCH",
+          credentials: "same-origin",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             schedule_item_id: replaceModalItem.scheduleItemId,
             new_member_id: replacementMemberId,
             notes: replaceNotes || undefined,
-            user_id: user?.id,
-            user_phone: user?.phone,
           }),
         });
         const data = await res.json();

@@ -6,17 +6,13 @@ import {
   Layers,
   Plus,
   Tag,
-  Palette,
   Check,
   AlertCircle,
   Trash2,
   ShieldCheck,
-  ShieldAlert,
   AlertTriangle,
   X,
   Lock,
-  Unlock,
-  KeyRound
 } from "lucide-react";
 
 interface Role {
@@ -36,8 +32,8 @@ interface Department {
 }
 
 export default function DepartamentosPage() {
-  const { user, login } = useAuth();
-  const isAdmin = Boolean(user && (user.is_general_admin || user.id === "m_admin_leader"));
+  const { user } = useAuth();
+  const isAdmin = Boolean(user?.is_general_admin);
 
   const [departments, setDepartments] = useState<Department[]>([]);
   const [loading, setLoading] = useState(true);
@@ -57,23 +53,13 @@ export default function DepartamentosPage() {
   const [deptToDelete, setDeptToDelete] = useState<Department | null>(null);
   const [deleting, setDeleting] = useState(false);
 
-  // Modal de Acesso com PIN do Administrador
-  const [adminPinModalOpen, setAdminPinModalOpen] = useState(false);
-  const [adminPinInput, setAdminPinInput] = useState("");
-  const [adminPinError, setAdminPinError] = useState("");
-  const [adminPinLoading, setAdminPinLoading] = useState(false);
-
   const [feedback, setFeedback] = useState<{ text: string; type: "success" | "error" } | null>(null);
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    loadDepartments();
-  }, []);
 
   const loadDepartments = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/departments");
+      const res = await fetch("/api/departments", { credentials: "same-origin" });
       const data = await res.json();
       if (data.success) {
         setDepartments(data.data);
@@ -85,6 +71,24 @@ export default function DepartamentosPage() {
     }
   };
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/departments", { credentials: "same-origin" })
+      .then((res) => res.json())
+      .then((data) => {
+        if (active && data.success) {
+          setDepartments(data.data);
+        }
+      })
+      .catch((err) => console.error(err))
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const handleCreateDept = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!deptName.trim()) return;
@@ -95,6 +99,7 @@ export default function DepartamentosPage() {
       const res = await fetch("/api/departments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({
           name: deptName,
           description: deptDesc,
@@ -128,6 +133,7 @@ export default function DepartamentosPage() {
       const res = await fetch("/api/roles", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        credentials: "same-origin",
         body: JSON.stringify({
           department_id: selectedDeptId,
           name: roleName,
@@ -164,11 +170,10 @@ export default function DepartamentosPage() {
 
     try {
       const res = await fetch(
-        `/api/departments?id=${encodeURIComponent(deptToDelete.id)}&user_id=${encodeURIComponent(
-          user?.id || ""
-        )}&user_phone=${encodeURIComponent(user?.phone || "")}`,
+        `/api/departments?id=${encodeURIComponent(deptToDelete.id)}`,
         {
           method: "DELETE",
+          credentials: "same-origin",
         }
       );
       const data = await res.json();
@@ -195,33 +200,6 @@ export default function DepartamentosPage() {
     }
   };
 
-  const handleQuickAdminLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!adminPinInput.trim()) return;
-
-    setAdminPinLoading(true);
-    setAdminPinError("");
-    try {
-      const res = await login(adminPinInput.trim());
-      if (res.success && (res.data?.is_general_admin || res.data?.id === "m_admin_leader")) {
-        setAdminPinModalOpen(false);
-        setAdminPinInput("");
-        setFeedback({
-          text: "Acesso de Administrador confirmado! Privilégio de exclusão liberado.",
-          type: "success",
-        });
-      } else if (res.success) {
-        setAdminPinError("Esta credencial não possui privilégio de Administrador Geral.");
-      } else {
-        setAdminPinError(res.error || "PIN administrativo inválido.");
-      }
-    } catch {
-      setAdminPinError("Erro ao autenticar com o servidor.");
-    } finally {
-      setAdminPinLoading(false);
-    }
-  };
-
   return (
     <div className="space-y-6">
       {/* Top Banner */}
@@ -236,6 +214,7 @@ export default function DepartamentosPage() {
           </p>
         </div>
         <button
+          type="button"
           onClick={() => setDeptModalOpen(true)}
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 bg-[#002F6C] hover:bg-[#002454] text-white font-medium rounded-lg shadow-sm transition text-sm cursor-pointer shrink-0"
         >
@@ -254,34 +233,25 @@ export default function DepartamentosPage() {
             <div>
               <p className="font-bold text-sm text-amber-900">Perfil de Administrador Ativo</p>
               <p className="text-amber-800 text-xs mt-0.5">
-                Conectado como <strong>{user?.name || "Administrador Geral"}</strong>. Você possui privilégio exclusivo para <strong>excluir departamentos</strong> e gerenciar todas as funções da igreja.
+                Conectado como <strong>{user?.name || "Administrador Geral"}</strong>. Você possui privilégio exclusivo para gerenciar e excluir departamentos.
               </p>
             </div>
           </div>
           <span className="self-start sm:self-auto px-3 py-1 bg-amber-200/80 text-amber-900 font-bold rounded-full text-[11px] border border-amber-300">
-            Privilégio Master Liberado
+            Administrador Geral
           </span>
         </div>
       ) : (
-        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-slate-600">
-          <div className="flex items-center gap-3">
-            <div className="p-2 bg-slate-200 text-slate-700 rounded-lg shrink-0">
-              <Lock className="w-5 h-5" />
-            </div>
-            <div>
-              <p className="font-semibold text-slate-800 text-sm">Modo de Consulta / Visualização</p>
-              <p className="text-slate-500 text-xs mt-0.5">
-                A opção de <strong>exclusão de departamentos</strong> é uma ação de privilégio exclusivo do Administrador.
-              </p>
-            </div>
+        <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 flex items-center gap-3 text-xs text-slate-600">
+          <div className="p-2 bg-slate-200 text-slate-700 rounded-lg shrink-0">
+            <Lock className="w-5 h-5" />
           </div>
-          <button
-            onClick={() => setAdminPinModalOpen(true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-white border border-slate-300 hover:border-slate-400 text-slate-700 rounded-lg text-xs font-semibold shadow-2xs hover:bg-slate-50 transition cursor-pointer self-start sm:self-auto shrink-0"
-          >
-            <KeyRound className="w-3.5 h-3.5 text-amber-600" />
-            Desbloquear com PIN de Admin
-          </button>
+          <div>
+            <p className="font-semibold text-slate-800 text-sm">Acesso restrito ao Administrador</p>
+            <p className="text-slate-500 text-xs mt-0.5">
+              A criação e exclusão de departamentos são exclusivas de contas com papel de Administrador no banco de dados.
+            </p>
+          </div>
         </div>
       )}
 
@@ -505,79 +475,6 @@ export default function DepartamentosPage() {
                 )}
               </button>
             </div>
-          </div>
-        </div>
-      )}
-
-      {/* MODAL DE DESBLOQUEIO RÁPIDO DE ADMINISTRADOR (VIA PIN) */}
-      {adminPinModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6 space-y-4">
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-2.5">
-                <div className="p-2.5 bg-amber-100 text-amber-800 rounded-xl">
-                  <KeyRound className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base font-bold text-slate-900">Acesso de Administrador</h3>
-                  <p className="text-xs text-slate-500">Informe o PIN mestre da liderança</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setAdminPinModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 p-1"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleQuickAdminLogin} className="space-y-4 pt-1">
-              {adminPinError && (
-                <div className="p-2.5 bg-rose-50 border border-rose-200 text-rose-700 rounded-lg text-xs flex items-center gap-2">
-                  <AlertCircle className="w-4 h-4 shrink-0" />
-                  <span>{adminPinError}</span>
-                </div>
-              )}
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  PIN Administrativo
-                </label>
-                <input
-                  type="password"
-                  required
-                  autoFocus
-                  placeholder="Digite o PIN..."
-                  value={adminPinInput}
-                  onChange={(e) => setAdminPinInput(e.target.value)}
-                  className="w-full px-3.5 py-2.5 border border-slate-300 rounded-lg text-sm bg-white text-slate-900 placeholder:text-slate-400 focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500 text-center tracking-widest font-mono text-base"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
-                <button
-                  type="button"
-                  onClick={() => setAdminPinModalOpen(false)}
-                  className="px-4 py-2 border border-slate-200 text-slate-600 rounded-lg text-sm hover:bg-slate-100"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={adminPinLoading}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white rounded-lg text-sm font-semibold transition cursor-pointer shadow-xs"
-                >
-                  {adminPinLoading ? (
-                    "Autenticando..."
-                  ) : (
-                    <>
-                      <Unlock className="w-4 h-4" />
-                      Desbloquear
-                    </>
-                  )}
-                </button>
-              </div>
-            </form>
           </div>
         </div>
       )}

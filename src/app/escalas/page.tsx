@@ -73,24 +73,18 @@ export default function EscalasGestaoPage() {
   const handleDelete = async (id: string, title: string, authorName: string) => {
     if (!confirm(`Deseja realmente excluir a escala "${title}" elaborada por ${authorName}?`)) return;
 
-    let authQuery = "";
-    if (user?.phone) {
-      authQuery = `?phone=${encodeURIComponent(user.phone)}`;
-    } else {
-      const code = prompt(`Apenas o responsável (${authorName}) ou a liderança pode excluir esta escala.\nDigite seu WhatsApp cadastrado ou PIN:`);
-      if (!code) return;
-      authQuery = `?pin=${encodeURIComponent(code)}&phone=${encodeURIComponent(code)}`;
-    }
-
     try {
-      const res = await fetch(`/api/schedules/${id}${authQuery}`, { method: "DELETE" });
+      const res = await fetch(`/api/schedules/${id}`, {
+        method: "DELETE",
+        credentials: "same-origin",
+      });
       const data = await res.json();
       if (data.success) {
         loadData();
       } else {
         alert(data.error || "Erro ao excluir escala.");
       }
-    } catch (err) {
+    } catch {
       alert("Erro ao excluir.");
     }
   };

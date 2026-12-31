@@ -113,7 +113,7 @@ export function DailyScheduleCard({ churchName, district }: Props) {
     try {
       setLoading(true);
       const url = dateStr ? `/api/schedules/daily?date=${dateStr}` : `/api/schedules/daily`;
-      const res = await fetch(url, { headers: { "Bypass-Tunnel-Reminder": "true" } });
+      const res = await fetch(url);
       const json = await res.json();
 
       if (json.success && json.data) {

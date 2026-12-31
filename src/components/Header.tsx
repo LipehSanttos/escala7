@@ -2,48 +2,48 @@
 
 import React, { useEffect, useState } from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { IasdLogo } from "./IasdLogo";
-import { 
-  CalendarDays, 
-  Users, 
-  Layers, 
-  Settings, 
-  LogOut, 
-  PlusCircle, 
-  Menu, 
+import {
+  CalendarDays,
+  Users,
+  Layers,
+  Settings,
+  LogOut,
+  PlusCircle,
+  Menu,
   X,
-  Phone,
   Bell,
   KeyRound,
-  Lock,
-  CheckCircle2
+  LogIn,
+  UserPlus,
+  CheckCircle2,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { useAuth } from "@/contexts/AuthContext";
 
 export function Header() {
   const pathname = usePathname();
-  const { user, login, logout, changePassword } = useAuth();
+  const router = useRouter();
+  const { user, loading, logout, changePassword } = useAuth();
 
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
-  const [loginPhone, setLoginPhone] = useState("");
-  const [loginPassword, setLoginPassword] = useState("");
-  const [loginError, setLoginError] = useState("");
-  const [loggingIn, setLoggingIn] = useState(false);
+  const [openMenuPath, setOpenMenuPath] = useState<string | null>(null);
+  const mobileMenuOpen = openMenuPath === pathname;
 
-  // Modal de Alteração de Senha
+  // Modal de Alteração de Senha (usuário autenticado)
   const [passwordModalOpen, setPasswordModalOpen] = useState(false);
   const [currentPassword, setCurrentPassword] = useState("");
   const [newPassword, setNewPassword] = useState("");
-  const [confirmPassword, setConfirmPassword] = useState("");
+  const [showCurrentPassword, setShowCurrentPassword] = useState(false);
+  const [showNewPassword, setShowNewPassword] = useState(false);
   const [passwordError, setPasswordError] = useState("");
   const [passwordSuccess, setPasswordSuccess] = useState("");
   const [savingPassword, setSavingPassword] = useState(false);
 
   const [churchInfo, setChurchInfo] = useState({
     name: "Igreja Adventista do Sétimo Dia",
-    district: "Distrito Central"
+    district: "Distrito Central",
   });
 
   useEffect(() => {
@@ -54,31 +54,26 @@ export function Header() {
           setChurchInfo(data.data);
         }
       })
-      .catch((err) => console.error("Erro ao carregar dados da igreja:", err));
+      .catch(() => {});
   }, []);
 
-  // Navegação dinâmica por papel
   const navLinks = React.useMemo(() => {
-    // Inicialmente (deslogado): Apenas a visualização pública de escalas
     if (!user) {
-      return [
-        { href: "/", label: "Escalas Públicas", icon: CalendarDays }
-      ];
+      return [{ href: "/", label: "Escalas", icon: CalendarDays }];
     }
 
-    // Voluntário comum (não líder): Apenas Escalas públicas
     if (!user.is_leader) {
       return [
-        { href: "/", label: "Escalas Públicas", icon: CalendarDays }
+        { href: "/", label: "Início", icon: CalendarDays },
+        { href: "/escalas", label: "Escalas", icon: CalendarDays },
       ];
     }
 
-    // Líder de departamento ou Administrador Geral
     const links = [
-      { href: "/", label: "Escalas Públicas", icon: CalendarDays },
-      { href: "/escalas/nova", label: "Criar Escala", icon: PlusCircle },
+      { href: "/", label: "Início", icon: CalendarDays },
+      { href: "/escalas/nova", label: "Nova Escala", icon: PlusCircle },
       { href: "/membros", label: "Membros", icon: Users },
-      { href: "/lembretes", label: "Lembretes Pré-Culto", icon: Bell },
+      { href: "/lembretes", label: "Lembretes", icon: Bell },
     ];
 
     if (user.is_general_admin) {
@@ -91,21 +86,22 @@ export function Header() {
     return links;
   }, [user]);
 
-  const handleLoginSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setLoginError("");
-    setLoggingIn(true);
+  const handleLogout = async () => {
+    setOpenMenuPath(null);
+    await logout();
+    router.replace("/");
+    router.refresh();
+  };
 
-    const res = await login(loginPhone, loginPassword);
-    setLoggingIn(false);
-
-    if (res.success) {
-      setLoginModalOpen(false);
-      setLoginPhone("");
-      setLoginPassword("");
-    } else {
-      setLoginError(res.error || "Erro ao fazer login.");
-    }
+  const openPasswordModal = () => {
+    setOpenMenuPath(null);
+    setPasswordError("");
+    setPasswordSuccess("");
+    setCurrentPassword("");
+    setNewPassword("");
+    setShowCurrentPassword(false);
+    setShowNewPassword(false);
+    setPasswordModalOpen(true);
   };
 
   const handleChangePasswordSubmit = async (e: React.FormEvent) => {
@@ -117,12 +113,8 @@ export function Header() {
       setPasswordError("Informe sua senha atual.");
       return;
     }
-    if (newPassword.length < 4) {
-      setPasswordError("A nova senha deve ter no mínimo 4 caracteres.");
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setPasswordError("A confirmação da nova senha não confere.");
+    if (newPassword.length < 8) {
+      setPasswordError("A nova senha deve ter no mínimo 8 caracteres.");
       return;
     }
 
@@ -134,368 +126,373 @@ export function Header() {
       setPasswordSuccess(res.message || "Senha alterada com sucesso!");
       setCurrentPassword("");
       setNewPassword("");
-      setConfirmPassword("");
       setTimeout(() => {
         setPasswordModalOpen(false);
         setPasswordSuccess("");
-      }, 1800);
+      }, 1600);
     } else {
       setPasswordError(res.error || "Erro ao alterar senha.");
     }
   };
 
   return (
-    <header className="sticky top-0 z-50 bg-[#002F6C] text-white shadow-md border-b border-[#001D44]">
+    <header className="sticky top-0 z-40 bg-[#002F6C] text-white shadow-sm border-b border-[#001D44] pt-[env(safe-area-inset-top)]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-16">
-          {/* Logo e Nome da Igreja */}
-          <Link href="/" className="flex items-center space-x-3 group">
-            <div className="bg-white/10 p-1.5 rounded-lg group-hover:bg-white/20 transition">
-              <IasdLogo className="h-8 w-8 text-amber-400" />
+        <div className="flex items-center justify-between h-16 gap-3">
+          {/* Marca e Nome da Igreja */}
+          <Link
+            href="/"
+            className="flex items-center gap-2.5 group min-w-0 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 rounded-lg"
+          >
+            <div className="bg-white/10 p-1.5 rounded-lg group-hover:bg-white/20 transition shrink-0">
+              <IasdLogo className="h-7 w-7 text-amber-300" />
             </div>
-            <div>
-              <div className="text-xs uppercase tracking-wider text-blue-200 font-semibold leading-tight">
+            <div className="min-w-0">
+              <div className="text-[11px] uppercase tracking-wider text-blue-200 font-semibold leading-tight">
                 Escalas Eclesiásticas
               </div>
-              <div className="text-base font-bold text-white leading-tight truncate max-w-[170px] sm:max-w-xs md:max-w-md">
+              <div className="text-sm sm:text-base font-bold text-white leading-tight truncate max-w-[165px] sm:max-w-xs">
                 {churchInfo.name}
               </div>
             </div>
           </Link>
 
           {/* Navegação Desktop */}
-          <nav className="hidden lg:flex items-center space-x-1">
+          <nav aria-label="Principal" className="hidden lg:flex items-center gap-1">
             {navLinks.map((link) => {
               const Icon = link.icon;
-              const isActive = pathname === link.href;
+              const isActive =
+                link.href === "/" ? pathname === "/" : pathname?.startsWith(link.href);
               return (
                 <Link
                   key={link.href}
                   href={link.href}
-                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold transition ${
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300 ${
                     isActive
-                      ? "bg-white/20 text-white shadow-inner"
+                      ? "bg-white/20 text-white ring-1 ring-amber-300/60"
                       : "text-blue-100 hover:bg-white/10 hover:text-white"
                   }`}
                 >
-                  <Icon className="w-3.5 h-3.5" />
+                  <Icon className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   <span>{link.label}</span>
                 </Link>
               );
             })}
           </nav>
 
-          {/* Botão de Perfil / Login com WhatsApp */}
-          <div className="hidden sm:flex items-center gap-3">
-            {user ? (
-              <div className="flex items-center gap-2 bg-white/10 border border-white/20 px-3 py-1.5 rounded-lg text-xs">
-                <div className="w-6 h-6 rounded-full bg-amber-400 text-slate-900 font-bold flex items-center justify-center text-xs shrink-0">
-                  {user.name.charAt(0)}
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <div className="max-w-[120px] truncate font-semibold" title={user.name}>
-                    {user.name}
-                  </div>
-
-                  {/* Botão posicionado logo ao lado do nome do usuário */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPasswordError("");
-                      setPasswordSuccess("");
-                      setCurrentPassword("");
-                      setNewPassword("");
-                      setConfirmPassword("");
-                      setPasswordModalOpen(true);
-                    }}
-                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-300/30 text-[10px] font-bold transition shadow-2xs cursor-pointer shrink-0"
-                    title="Alterar Senha de Acesso"
-                  >
-                    <KeyRound className="w-3 h-3 text-amber-300" />
-                    <span>Alterar Senha</span>
-                  </button>
-                </div>
-                {user.is_general_admin ? (
-                  <span className="bg-amber-400/20 text-amber-300 px-1.5 py-0.5 rounded text-[10px] font-bold">
-                    Admin Geral
-                  </span>
-                ) : user.is_leader ? (
-                  <span
-                    className="bg-emerald-400/20 text-emerald-300 px-1.5 py-0.5 rounded text-[10px] font-bold max-w-[130px] truncate"
-                    title={`Líder: ${user.led_department_names?.join(", ") || "Designado"}`}
-                  >
-                    Líder: {user.led_department_names?.[0] || "Departamento"}
-                  </span>
-                ) : (
-                  <span className="bg-blue-400/20 text-blue-200 px-1.5 py-0.5 rounded text-[10px] font-medium">
-                    Voluntário
-                  </span>
-                )}
-                <button
-                  onClick={logout}
-                  className="text-blue-200 hover:text-white ml-1 p-0.5 cursor-pointer"
-                  title="Sair"
+          {/* Ações de Conta (Desktop / Tablet) */}
+          <div className="hidden sm:flex items-center gap-2 shrink-0">
+            {loading ? (
+              <div className="h-9 w-28 rounded-lg bg-white/10 animate-pulse" aria-hidden="true" />
+            ) : user ? (
+              <div className="flex items-center gap-2 bg-white/10 border border-white/20 px-3 py-1.5 rounded-xl text-xs">
+                <div
+                  className="w-7 h-7 rounded-full bg-amber-400 text-slate-900 font-bold flex items-center justify-center text-xs shrink-0"
+                  aria-hidden="true"
                 >
-                  <LogOut className="w-3.5 h-3.5" />
+                  {user.name.charAt(0).toUpperCase()}
+                </div>
+                <div className="flex flex-col min-w-0">
+                  <span className="max-w-[125px] truncate font-semibold leading-tight" title={user.name}>
+                    {user.name}
+                  </span>
+                  <span className="text-[10px] text-blue-200 leading-tight">
+                    {user.is_general_admin
+                      ? "Admin Geral"
+                      : user.is_leader
+                      ? `Líder · ${user.led_department_names?.[0] || "Departamento"}`
+                      : "Voluntário"}
+                  </span>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={openPasswordModal}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-white/10 hover:bg-white/20 text-amber-200 text-[11px] font-semibold transition cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300"
+                  title="Alterar senha"
+                >
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span className="hidden xl:inline">Senha</span>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleLogout}
+                  className="inline-flex items-center justify-center p-1.5 rounded-lg text-blue-200 hover:text-white hover:bg-white/10 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300"
+                  title="Sair da conta"
+                  aria-label="Sair da conta"
+                >
+                  <LogOut className="w-4 h-4" aria-hidden="true" />
                 </button>
               </div>
             ) : (
-              <button
-                onClick={() => {
-                  setLoginError("");
-                  setLoginModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded-lg transition shadow-xs cursor-pointer"
-              >
-                <Phone className="w-3.5 h-3.5" />
-                Entrar no Sistema
-              </button>
+              <div className="flex items-center gap-2">
+                <Link
+                  href="/cadastro"
+                  className="inline-flex items-center gap-1.5 px-3 py-2 text-blue-100 hover:text-white hover:bg-white/10 text-xs font-semibold rounded-xl whitespace-nowrap transition focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-300"
+                >
+                  <UserPlus className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Criar conta</span>
+                </Link>
+                <Link
+                  href="/login"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-amber-400 hover:bg-amber-300 active:scale-[0.98] text-slate-900 text-xs font-bold rounded-xl whitespace-nowrap transition shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
+                >
+                  <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Entrar</span>
+                </Link>
+              </div>
             )}
           </div>
 
-          {/* Botão Menu Mobile */}
-          <div className="flex lg:hidden items-center gap-2">
-            {!user && (
-              <button
-                onClick={() => {
-                  setLoginError("");
-                  setLoginModalOpen(true);
-                }}
-                className="p-1.5 bg-emerald-600 text-white rounded-md text-xs font-bold"
+          {/* Controles Mobile */}
+          <div className="flex lg:hidden items-center gap-2 shrink-0">
+            {!loading && !user && (
+              <Link
+                href="/login"
+                className="sm:hidden inline-flex items-center gap-1.5 px-3.5 py-2 min-h-11 bg-amber-400 hover:bg-amber-300 text-slate-900 rounded-lg text-xs font-bold whitespace-nowrap"
               >
-                <Phone className="w-4 h-4" />
-              </button>
+                <LogIn className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>Entrar</span>
+              </Link>
             )}
             <button
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="p-2 rounded-md text-blue-100 hover:text-white hover:bg-white/10 focus:outline-none"
+              type="button"
+              onClick={() => setOpenMenuPath((prev) => (prev === pathname ? null : pathname))}
+              aria-expanded={mobileMenuOpen}
+              aria-controls="mobile-nav-menu"
+              aria-label={mobileMenuOpen ? "Fechar menu de navegação" : "Abrir menu de navegação"}
+              className="p-2.5 min-w-11 min-h-11 flex items-center justify-center rounded-lg text-blue-100 hover:text-white hover:bg-white/10 transition cursor-pointer focus-visible:outline-2 focus-visible:outline-amber-300"
             >
-              {mobileMenuOpen ? <X className="w-6 h-6" /> : <Menu className="w-6 h-6" />}
+              {mobileMenuOpen ? (
+                <X className="w-5 h-5" aria-hidden="true" />
+              ) : (
+                <Menu className="w-5 h-5" aria-hidden="true" />
+              )}
             </button>
           </div>
         </div>
       </div>
 
-      {/* Menu Dropdown Mobile */}
+      {/* Menu Mobile */}
       {mobileMenuOpen && (
-        <div className="lg:hidden bg-[#002454] border-t border-[#001D44] px-2 pt-2 pb-3 space-y-1">
-          {user && (
-            <div className="px-3 py-2 border-b border-white/10 flex flex-col gap-2 text-xs text-blue-200">
-              <div className="flex items-center justify-between">
-                <span>Logado como: <strong>{user.name}</strong></span>
-                <button onClick={logout} className="text-red-300 underline font-semibold cursor-pointer">Sair</button>
-              </div>
-              <button
-                type="button"
-                onClick={() => {
-                  setMobileMenuOpen(false);
-                  setPasswordError("");
-                  setPasswordSuccess("");
-                  setCurrentPassword("");
-                  setNewPassword("");
-                  setConfirmPassword("");
-                  setPasswordModalOpen(true);
-                }}
-                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 border border-amber-300/30 text-xs font-bold w-fit cursor-pointer"
-              >
-                <KeyRound className="w-3.5 h-3.5" />
-                Alterar Senha
-              </button>
-            </div>
-          )}
-          {navLinks.map((link) => {
-            const Icon = link.icon;
-            const isActive = pathname === link.href;
-            return (
-              <Link
-                key={link.href}
-                href={link.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center gap-2 px-3 py-2.5 rounded-md text-base font-medium ${
-                  isActive
-                    ? "bg-white/20 text-white"
-                    : "text-blue-100 hover:bg-white/10 hover:text-white"
-                }`}
-              >
-                <Icon className="w-5 h-5" />
-                <span>{link.label}</span>
-              </Link>
-            );
-          })}
-        </div>
-      )}
-
-      {/* Modal de Login com WhatsApp + Senha */}
-      {loginModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs text-slate-900">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
-              <div className="flex items-center gap-2">
-                <div className="p-2 bg-emerald-50 text-emerald-600 rounded-lg">
-                  <Phone className="w-5 h-5" />
+        <nav
+          id="mobile-nav-menu"
+          aria-label="Navegação mobile"
+          className="lg:hidden bg-[#002454] border-t border-white/10 px-4 pt-3 pb-4 space-y-2"
+        >
+          {user ? (
+            <div className="p-3 rounded-xl bg-white/5 border border-white/10 space-y-2.5 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="font-bold text-white truncate">{user.name}</div>
+                  <div className="text-blue-200 truncate">{user.email}</div>
                 </div>
-                <h3 className="font-bold text-slate-900 text-base">Acesso do Membro</h3>
+                <span className="px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200 font-semibold shrink-0">
+                  {user.is_general_admin
+                    ? "Admin"
+                    : user.is_leader
+                    ? "Líder"
+                    : "Voluntário"}
+                </span>
               </div>
-              <button
-                onClick={() => setLoginModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 font-semibold text-sm cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-              Informe seu <strong>WhatsApp</strong> e sua <strong>senha de acesso</strong> para entrar no sistema.
-            </p>
-
-            {loginError && (
-              <div className="mb-4 p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-medium">
-                {loginError}
-              </div>
-            )}
-
-            <form onSubmit={handleLoginSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  WhatsApp com DDD ou PIN
-                </label>
-                <input
-                  type="text"
-                  required
-                  placeholder="Ex: (00) 00000-0000 ou PIN de acesso"
-                  value={loginPhone}
-                  onChange={(e) => setLoginPhone(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Senha de Acesso
-                </label>
-                <input
-                  type="password"
-                  placeholder="Digite sua senha de acesso"
-                  value={loginPassword}
-                  onChange={(e) => setLoginPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500 font-mono text-slate-900"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
+              <div className="flex items-center gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => setLoginModalOpen(false)}
-                  className="px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  onClick={openPasswordModal}
+                  className="flex-1 min-h-10 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-white/10 hover:bg-white/20 text-amber-200 font-semibold cursor-pointer"
                 >
-                  Cancelar
+                  <KeyRound className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Alterar senha</span>
                 </button>
                 <button
-                  type="submit"
-                  disabled={loggingIn}
-                  className="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                  type="button"
+                  onClick={handleLogout}
+                  className="min-h-10 inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-red-500/20 hover:bg-red-500/30 text-red-200 font-semibold cursor-pointer"
                 >
-                  {loggingIn ? "Verificando..." : "Entrar no Sistema"}
+                  <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Sair</span>
                 </button>
               </div>
-            </form>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2 pb-1">
+              <Link
+                href="/login"
+                className="min-h-11 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-amber-400 text-slate-900 font-bold text-sm"
+              >
+                <LogIn className="w-4 h-4" aria-hidden="true" />
+                <span>Entrar</span>
+              </Link>
+              <Link
+                href="/cadastro"
+                className="min-h-11 inline-flex items-center justify-center gap-1.5 px-3 py-2.5 rounded-xl bg-white/10 text-white font-semibold text-sm border border-white/15"
+              >
+                <UserPlus className="w-4 h-4" aria-hidden="true" />
+                <span>Criar conta</span>
+              </Link>
+            </div>
+          )}
+
+          <div className="space-y-1">
+            {navLinks.map((link) => {
+              const Icon = link.icon;
+              const isActive =
+                link.href === "/" ? pathname === "/" : pathname?.startsWith(link.href);
+              return (
+                <Link
+                  key={link.href}
+                  href={link.href}
+                  aria-current={isActive ? "page" : undefined}
+                  className={`flex items-center gap-3 px-3.5 py-3 min-h-11 rounded-xl text-sm font-semibold transition ${
+                    isActive
+                      ? "bg-white/20 text-white ring-1 ring-amber-300/60"
+                      : "text-blue-100 hover:bg-white/10 hover:text-white"
+                  }`}
+                >
+                  <Icon className="w-4 h-4 shrink-0" aria-hidden="true" />
+                  <span>{link.label}</span>
+                </Link>
+              );
+            })}
           </div>
-        </div>
+        </nav>
       )}
 
       {/* Modal de Alteração de Senha */}
       {passwordModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs text-slate-900">
-          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6 relative">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="change-password-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/60 p-4 backdrop-blur-xs text-slate-900"
+        >
+          <div className="bg-white rounded-2xl shadow-xl border border-slate-200 max-w-sm w-full p-6">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3 mb-4">
               <div className="flex items-center gap-2">
-                <div className="p-2 bg-amber-50 text-amber-600 rounded-lg">
-                  <KeyRound className="w-5 h-5" />
+                <div className="p-2 bg-amber-50 text-amber-700 rounded-lg">
+                  <KeyRound className="w-5 h-5" aria-hidden="true" />
                 </div>
-                <h3 className="font-bold text-slate-900 text-base">Alterar Minha Senha</h3>
+                <h2 id="change-password-title" className="font-bold text-slate-900 text-base">
+                  Alterar minha senha
+                </h2>
               </div>
               <button
+                type="button"
                 onClick={() => setPasswordModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 font-semibold text-sm cursor-pointer"
+                aria-label="Fechar"
+                className="p-1.5 text-slate-500 hover:text-slate-800 rounded-lg cursor-pointer"
               >
-                ✕
+                <X className="w-4 h-4" aria-hidden="true" />
               </button>
             </div>
 
-            <p className="text-xs text-slate-500 mb-4 leading-relaxed">
-              Defina uma nova senha pessoal para proteger seu acesso ao sistema.
-            </p>
-
             {passwordSuccess && (
-              <div className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-lg font-semibold flex items-center gap-2">
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+              <div
+                role="status"
+                className="mb-4 p-3 bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs rounded-lg font-semibold flex items-center gap-2"
+              >
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" aria-hidden="true" />
                 <span>{passwordSuccess}</span>
               </div>
             )}
 
             {passwordError && (
-              <div className="mb-4 p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-medium">
+              <div
+                role="alert"
+                className="mb-4 p-2.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg font-medium"
+              >
                 {passwordError}
               </div>
             )}
 
-            <form onSubmit={handleChangePasswordSubmit} className="space-y-3.5">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Senha Atual *
+            <form onSubmit={handleChangePasswordSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="modal-current-password"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Senha atual
                 </label>
-                <input
-                  type="password"
-                  required
-                  placeholder="Digite sua senha atual"
-                  value={currentPassword}
-                  onChange={(e) => setCurrentPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-[#002F6C]/20 focus:border-[#002F6C] font-mono text-slate-900"
-                />
+                <div className="relative">
+                  <input
+                    id="modal-current-password"
+                    type={showCurrentPassword ? "text" : "password"}
+                    autoComplete="current-password"
+                    required
+                    placeholder="Digite sua senha atual"
+                    value={currentPassword}
+                    onChange={(e) => setCurrentPassword(e.target.value)}
+                    className="w-full min-h-11 pl-3 pr-10 py-2 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#002F6C]/25 focus:border-[#002F6C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowCurrentPassword((v) => !v)}
+                    aria-label={showCurrentPassword ? "Ocultar senha atual" : "Mostrar senha atual"}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    {showCurrentPassword ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Nova Senha * (mínimo 4 caracteres)
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="modal-new-password"
+                  className="block text-xs font-semibold text-slate-800"
+                >
+                  Nova senha
                 </label>
-                <input
-                  type="password"
-                  required
-                  placeholder="Digite a nova senha desejada"
-                  value={newPassword}
-                  onChange={(e) => setNewPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-[#002F6C]/20 focus:border-[#002F6C] font-mono text-slate-900"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 uppercase mb-1">
-                  Confirmar Nova Senha *
-                </label>
-                <input
-                  type="password"
-                  required
-                  placeholder="Repita a nova senha"
-                  value={confirmPassword}
-                  onChange={(e) => setConfirmPassword(e.target.value)}
-                  className="w-full px-3 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-[#002F6C]/20 focus:border-[#002F6C] font-mono text-slate-900"
-                />
+                <p id="modal-new-password-hint" className="text-xs text-slate-600">
+                  Mínimo de 8 caracteres.
+                </p>
+                <div className="relative">
+                  <input
+                    id="modal-new-password"
+                    type={showNewPassword ? "text" : "password"}
+                    autoComplete="new-password"
+                    minLength={8}
+                    required
+                    aria-describedby="modal-new-password-hint"
+                    placeholder="Digite a nova senha"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="w-full min-h-11 pl-3 pr-10 py-2 border border-slate-300 rounded-xl text-sm text-slate-900 focus:outline-none focus:ring-2 focus:ring-[#002F6C]/25 focus:border-[#002F6C]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowNewPassword((v) => !v)}
+                    aria-label={showNewPassword ? "Ocultar nova senha" : "Mostrar nova senha"}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 text-slate-500 hover:text-slate-800 cursor-pointer"
+                  >
+                    {showNewPassword ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
+                  </button>
+                </div>
               </div>
 
               <div className="flex justify-end gap-2 pt-2 border-t border-slate-100">
                 <button
                   type="button"
                   onClick={() => setPasswordModalOpen(false)}
-                  className="px-3 py-2 border border-slate-200 rounded-lg text-xs text-slate-600 hover:bg-slate-50 cursor-pointer"
+                  className="px-3.5 py-2.5 border border-slate-300 rounded-xl text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
                 >
                   Cancelar
                 </button>
                 <button
                   type="submit"
                   disabled={savingPassword}
-                  className="px-4 py-2 bg-[#002F6C] hover:bg-[#002454] text-white rounded-lg text-xs font-bold transition cursor-pointer disabled:opacity-50"
+                  className="px-4 py-2.5 bg-[#002F6C] hover:bg-[#002454] text-white rounded-xl text-xs font-bold transition cursor-pointer disabled:opacity-50"
                 >
-                  {savingPassword ? "Salvando..." : "Salvar Nova Senha"}
+                  {savingPassword ? "Salvando..." : "Salvar senha"}
                 </button>
               </div>
             </form>
